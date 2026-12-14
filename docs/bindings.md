@@ -19,3 +19,6 @@ Instance methods: FindFirstChild (direct only), GetChildren, GetDescendants (cre
 
 ## Phase 3.7
 Immutable double-precision Vector3 and Color3 userdata, constructors, components, vector arithmetic, Magnitude and Unit, exact equality, and Position/Size/Color round trips. Zero normalization, nonfinite values, overflow, division by zero and out-of-range colors are rejected. Scalar multiplication only; no full Roblox compatibility. Trusted scripts only.
+
+## Phase 3.8
+Repeated two-job integration tests exercise creation, spatial properties, hierarchy, invalid input, protected services, stale handles, error retirement and shutdown. These are regression checks for trusted workloads, not a sandbox certification. Native allocations, compiler memory, coroutine execution limits, process isolation and wall-clock watchdogs remain security work before accepting untrusted scripts.
