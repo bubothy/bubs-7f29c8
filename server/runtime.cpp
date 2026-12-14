@@ -282,6 +282,7 @@ struct RuntimeSession::Impl {
     Budget budget;
     Memory memory;
     std::unique_ptr<lua_State, decltype(&lua_close)> state{nullptr, lua_close};
+    int nativeFire = -1;
     bool valid = false;
     bool closed = false;
     bool failed = false;
@@ -297,6 +298,33 @@ struct RuntimeSession::Impl {
         const auto signalCode = Luau::compile(scriptSignalSource);
         if (luau_load(L, "=engine-signal", signalCode.data(), signalCode.size(), 0) != 0 ||
             lua_pcall(L, 0, 1, 0) != 0) { state.reset(); return; }
+        lua_getfield(L, -1, "new");
+        if (lua_pcall(L, 0, 1, 0) != 0) { state.reset(); return; }
+        lua_getfield(L, -1, "Fire");
+        lua_pushvalue(L, -2);
+        lua_pushcclosure(L, (+[](lua_State* L) -> int {
+            lua_pushvalue(L, lua_upvalueindex(1));
+            lua_pushvalue(L, lua_upvalueindex(2));
+            lua_pushvalue(L, 1);
+            lua_call(L, 2, 0);
+            return 0;
+        }), "nativeEmit", 2);
+        nativeFire = lua_ref(L, -1);
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_getfield(L, -2, "Connect");
+        lua_pushvalue(L, -3);
+        lua_pushcclosure(L, [](lua_State* L) -> int {
+            lua_pushvalue(L, lua_upvalueindex(1));
+            lua_pushvalue(L, lua_upvalueindex(2));
+            lua_pushvalue(L, 2);
+            lua_call(L, 2, 1);
+            return 1;
+        }), "nativeConnect", 2);
+        lua_setfield(L, -2, "Connect");
+        lua_setreadonly(L, -1, true);
+        lua_setglobal(L, "EngineEvent");
+        lua_pop(L, 1);
         lua_setglobal(L, "Signal");
         if (world) {
             lua_pushlightuserdata(L, world);
@@ -375,6 +403,28 @@ ExecutionResult RuntimeSession::execute(const char* source) {
     result.accountingOk = memory.peak <= memory.limit && memory.used <= memory.peak;
     lua_settop(L, 0);
     if (status != 0 || !result.accountingOk) p.failed = true;
+    return result;
+}
+ExecutionResult RuntimeSession::emit(double value) {
+    auto& p=*impl_;
+    ExecutionResult result;
+    if (!std::isfinite(value)) { result.category="invalid_event"; return result; }
+    if (p.closed || p.failed || !p.state) { result.category="session_unavailable"; return result; }
+    p.budget=Budget{p.config.interrupts,false};
+    p.memory.denied=false;
+    auto* L=p.state.get();
+    lua_settop(L,0);
+    lua_getref(L,p.nativeFire);
+    lua_pushnumber(L,value);
+    int status=lua_pcall(L,1,0,0);
+    result.status=status;
+    result.category=status==0?"ok":status==LUA_ERRMEM?(p.memory.denied?"memory_quota":"memory_error"):p.budget.exhausted?"execution_budget":"runtime_error";
+    result.vmBytes=p.memory.used;
+    result.peakBytes=p.memory.peak;
+    result.remaining=p.budget.remaining;
+    result.accountingOk=p.memory.peak<=p.memory.limit && p.memory.used<=p.memory.peak;
+    lua_settop(L,0);
+    if(status!=0 || !result.accountingOk) p.failed=true;
     return result;
 }
 ExecutionResult executeTrusted(const char* source, Config config) {

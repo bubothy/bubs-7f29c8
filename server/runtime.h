@@ -25,6 +25,7 @@ public:
     RuntimeSession(const RuntimeSession&) = delete;
     RuntimeSession& operator=(const RuntimeSession&) = delete;
     ExecutionResult execute(const char* source);
+    ExecutionResult emit(double value);
     bool close();
 private:
     struct Impl;
