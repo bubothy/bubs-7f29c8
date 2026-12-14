@@ -276,7 +276,7 @@ void* allocate(void* ud, void* ptr, std::size_t oldSize, std::size_t newSize) {
 }
 void interrupt(lua_State* L, int gc) {
     if (gc >= 0) return;
-    auto* budget = static_cast<Budget*>(lua_getthreaddata(L));
+    auto* budget = static_cast<Budget*>(lua_callbacks(L)->userdata);
     if (budget && budget->remaining == 0) {
         budget->exhausted = true;
         luaL_error(L, "execution budget exceeded");
@@ -375,7 +375,7 @@ struct RuntimeSession::Impl {
         lua_unref(L, heartbeatRef);
         luaL_sandbox(L);
         luaL_sandboxthread(L);
-        lua_setthreaddata(L, &budget);
+        lua_callbacks(L)->userdata = &budget;
         lua_callbacks(L)->interrupt = interrupt;
     }
 };
@@ -402,6 +402,7 @@ ExecutionResult RuntimeSession::execute(const char* source) {
     int status = luau_load(L, "=trusted-job", bytecode.data(), bytecode.size(), 0);
     const bool loadFailed = status != 0;
     if (!loadFailed) status = lua_pcall(L, 0, 1, 0);
+    if (status == 0 && budget.exhausted) status = LUA_ERRRUN;
     const std::string_view category = status == 0 ? "ok" :
         status == LUA_ERRMEM ? (memory.denied ? "memory_quota" : "memory_error") :
         loadFailed ? "load_error" : budget.exhausted ? "execution_budget" : "runtime_error";
@@ -429,6 +430,7 @@ ExecutionResult RuntimeSession::emit(double value) {
     lua_getref(L,p.nativeFire);
     lua_pushnumber(L,value);
     int status=lua_pcall(L,1,0,0);
+    if(status==0 && p.budget.exhausted) status=LUA_ERRRUN;
     result.status=status;
     result.category=status==0?"ok":status==LUA_ERRMEM?(p.memory.denied?"memory_quota":"memory_error"):p.budget.exhausted?"execution_budget":"runtime_error";
     result.vmBytes=p.memory.used;
