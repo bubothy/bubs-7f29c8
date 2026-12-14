@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 1.7 integration candidate, v0.1.6-alpha. No game hosting or client compatibility yet.
+Phase 2.1 experimental native DataModel foundation, v0.2.0-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -19,3 +19,5 @@ Run `rccservice --job-demo` for a synchronous trusted arithmetic job. See [job l
 Run `rccservice --scheduler-demo` to dispatch three trusted tasks across two jobs.
 
 Run `rccservice --status-demo` for local structured status snapshots before and after a trusted task.
+
+Run `rccservice --datamodel-demo` for a native object hierarchy example. See [DataModel](docs/datamodel.md).
