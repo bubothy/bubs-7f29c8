@@ -1,0 +1,2 @@
+# Phase 0.2 runtime
+Luau is pinned to upstream release 0.680 commit e190754565fd9aae95d81007902fe184193b0689. This initial integration exercises trusted, embedded smoke-test scripts only. VM sandboxing and interrupt callbacks are defense-in-depth, not a production isolation boundary. Memory quotas, compiler input limits, OS process isolation, wall-clock watchdogs and dependency review remain mandatory before accepting untrusted code. CI must pass on both platforms before merging.
