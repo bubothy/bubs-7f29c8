@@ -70,6 +70,13 @@ public:
         it->second.parent=parent;
         return true;
     }
+    bool destroy(Id id) {
+        if (id==root() || !nodes_.contains(id)) return false;
+        const auto subtree=descendants(id);
+        for (auto child:subtree) nodes_.erase(child);
+        nodes_.erase(id);
+        return true;
+    }
 private:
     std::size_t capacity_;
     Id next_=2;

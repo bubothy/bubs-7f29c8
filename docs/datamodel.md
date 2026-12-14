@@ -5,3 +5,6 @@ Independent clean-room C++ object registry. Each DataModel owns its root and bou
 
 ## Phase 2.2
 Native children, descendants, findFirstChild, isDescendantOf and setParent operations. Queries return IDs in ascending creation-ID order, not depth-first order. Duplicate names resolve to the lowest matching child ID. Reparenting rejects missing IDs, root moves, self-parenting and cycles; same-parent moves are successful no-ops. No detached instances. Queries scan the bounded registry and ancestry walks are iterative; no indexed acceleration or Luau bindings yet.
+
+## Phase 2.3
+Destroy removes a non-root instance and its current descendants. The complete descendant ID list is collected before mutation, so ancestry remains intact during discovery. Missing IDs and root destruction are rejected. Removed IDs are never reused within the model; capacity is reclaimed. Previously returned record copies are snapshots, not live handles. No callbacks, detached objects, concurrent access or Luau bindings yet.
