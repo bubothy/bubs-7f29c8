@@ -12,4 +12,5 @@ int main(){
     if(a.execute("EngineEvent:Connect(function() error('callback') end)").status) return 8;
     if(a.emit(1).status==0 || a.execute("return 1").category!="session_unavailable") return 9;
     return a.close()&&b.close()?0:10;
+    return 0;
 }

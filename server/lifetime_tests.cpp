@@ -15,4 +15,5 @@ int main() {
     if (!f || *f<=*e || w.create(D::Kind::part,"bad",*d)) return 7;
     if (!w.destroy(*f) || !w.destroy(*b) || w.size()!=1 || !w.get(1)) return 8;
     return 0;
+    return 0;
 }

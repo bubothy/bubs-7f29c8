@@ -25,4 +25,5 @@ int main() {
     if (!bad || bad->category != "runtime_error" || persistent.state(*y) != JobState::failed || persistent.execute(*y, "return 1")) return 11;
     if (!persistent.finish(*x, true) || !persistent.remove(*x) || !persistent.remove(*y)) return 12;
     std::cout << "Job lifecycle tests passed\n";
+    return 0;
 }

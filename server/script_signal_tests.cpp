@@ -25,4 +25,5 @@ int main(){
     )");
     if(q.status||q.number!=1) return 4;
     return a.close()&&b.close()?0:5;
+    return 0;
 }

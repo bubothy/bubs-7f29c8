@@ -19,4 +19,5 @@ int main() {
         w.isDescendantOf(*d,*a) || !w.isDescendantOf(*d,*b)) return 6;
     if (!w.setParent(*c,*b) || !w.children(999).empty() || !w.descendants(999).empty()) return 7;
     return 0;
+    return 0;
 }

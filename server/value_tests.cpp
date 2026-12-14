@@ -8,4 +8,5 @@ int main(){
     x=jobs.execute(*id,"local function bad(f) return not pcall(f) end; return bad(function() p.Size=Vector3.new(0,1,1) end) and bad(function() p.Color=p.Position end) and bad(function() p.Position=workspace end) and bad(function() Vector3.new(0/0,0,0) end) and bad(function() Color3.fromRGB(256,0,0) end) and bad(function() local a=Vector3.new()/0 end) and bad(function() local a=Vector3.new().Unit end) and bad(function() local v=p.Position; v.X=9 end) and p.Size.X==20 and 1 or 0");
     if(!x||x->status||x->number!=1) return 4;
     return jobs.shutdown()?0:5;
+    return 0;
 }

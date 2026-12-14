@@ -14,4 +14,5 @@ int main(){
     if(q.pending()||q.schedule(1)||!q.advance().empty()||q.tick()!=3) return 7;
     rcc::TaskQueue empty(0);
     return empty.schedule(1)?8:0;
+    return 0;
 }

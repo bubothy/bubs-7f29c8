@@ -17,4 +17,5 @@ int main(){
     x=jobs.execute(*b,"return game:GetService('RunService').Name=='RunService' and 1 or 0");
     if(!x||x->status||x->number!=1||jobs.world(*b)->size()!=3) return 4;
     return jobs.shutdown()?0:5;
+    return 0;
 }

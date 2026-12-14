@@ -15,4 +15,5 @@ int main() {
     if(!check(a.execute("task.spawn(function() error('expected') end)").status==0,9)) return 9;
     if(!check(a.emit(1.0/60).status!=0,10)) return 10;
     return a.close()&&b.close()?0:11;
+    return 0;
 }

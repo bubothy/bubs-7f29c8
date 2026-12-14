@@ -12,4 +12,5 @@ int main(){
     x=jobs.execute(*b,"return #workspace:GetChildren()==0 and 1 or 0");
     if(!x||x->status||x->number!=1) return 5;
     return jobs.shutdown()?0:6;
+    return 0;
 }

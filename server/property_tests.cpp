@@ -11,4 +11,5 @@ int main(){
     if(w.getProperty(*a,"Transparency")!=D::Property{0.5}||!w.setProperty(*a,"Name",std::string("Renamed"))||w.findFirstChild(1,"Renamed")!=a||w.findFirstChild(1,"A")) return 6;
     if(!w.destroy(*a)||w.getProperty(*a,"Name")||w.setProperty(*a,"Anchored",false)) return 7;
     return 0;
+    return 0;
 }

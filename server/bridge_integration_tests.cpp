@@ -33,4 +33,5 @@ int main() {
         if(!jobs.shutdown()||!jobs.shutdown()||jobs.world(*b)) return 8;
     }
     return 0;
+    return 0;
 }

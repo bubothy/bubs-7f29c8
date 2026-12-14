@@ -15,4 +15,5 @@ int main(){
     D tiny(1);
     if(tiny.getService("Workspace")||tiny.size()!=1) return 7;
     return 0;
+    return 0;
 }
