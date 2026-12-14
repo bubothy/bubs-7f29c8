@@ -13,7 +13,7 @@ namespace rcc {
 class DataModel {
 public:
     using Id=std::uint64_t;
-    enum class Kind { root, folder, model, part, service };
+    enum class Kind { root, folder, model, part, service, player };
     struct Vector3 { double x,y,z; bool operator==(const Vector3&) const = default; };
     struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
     using Property=std::variant<std::string,bool,double,Vector3,Color3>;
@@ -29,6 +29,7 @@ public:
         std::string name;
         std::optional<Id> parent;
         PartProperties part{};
+        std::uint64_t userId=0;
     };
     explicit DataModel(std::size_t capacity):capacity_(capacity ? capacity : 1) {
         nodes_.emplace(1,Instance{1,Kind::root,"DataModel",{}});
@@ -77,7 +78,7 @@ public:
     }
     bool setParent(Id id, Id parent) {
         auto it=nodes_.find(id);
-        if (id==root() || id==parent || it==nodes_.end() || it->second.kind==Kind::service || !nodes_.contains(parent) ||
+        if (id==root() || id==parent || it==nodes_.end() || (it->second.kind==Kind::service || it->second.kind==Kind::player) || !nodes_.contains(parent) ||
             isDescendantOf(parent,id)) return false;
         it->second.parent=parent;
         return true;
@@ -87,6 +88,7 @@ public:
         if(it==nodes_.end()) return {};
         const auto& n=it->second;
         if(key=="Name") return Property{n.name};
+        if(key=="UserId" && n.kind==Kind::player) return Property{static_cast<double>(n.userId)};
         if(n.kind!=Kind::part) return {};
         const auto& p=n.part;
         if(key=="Position") return Property{p.position};
@@ -100,7 +102,7 @@ public:
     }
     bool setProperty(Id id,std::string_view key,const Property& value) {
         auto it=nodes_.find(id);
-        if(it==nodes_.end() || id==root() || it->second.kind==Kind::service) return false;
+        if(it==nodes_.end() || id==root() || (it->second.kind==Kind::service || it->second.kind==Kind::player)) return false;
         auto& n=it->second;
         if(key=="Name") {
             auto s=std::get_if<std::string>(&value);
@@ -145,8 +147,34 @@ public:
         ++next_;
         return id;
     }
+    std::optional<Id> playerByUserId(std::uint64_t userId) const {
+        for(const auto& [id,n]:nodes_) if(n.kind==Kind::player && n.userId==userId) return id;
+        return {};
+    }
+    std::vector<Id> players() const {
+        std::vector<Id> out;
+        for(const auto& [id,n]:nodes_) if(n.kind==Kind::player) out.push_back(id);
+        return out;
+    }
+    std::optional<Id> addPlayer(std::uint64_t userId,std::string_view name) {
+        if(!userId || userId>9007199254740991ULL || name.empty() || name.size()>128 ||
+            name.find('\0')!=std::string_view::npos || playerByUserId(userId) ||
+            players().size()>=64 || capacity_-nodes_.size()<1) return {};
+        auto service=getService("Players");
+        if(!service || nodes_.size()>=capacity_ || next_==std::numeric_limits<Id>::max()) return {};
+        auto id=next_++;
+        nodes_.emplace(id,Instance{id,Kind::player,std::string(name),*service,{},userId});
+        return id;
+    }
+    bool removePlayer(std::uint64_t userId) {
+        auto id=playerByUserId(userId);
+        if(!id) return false;
+        for(auto child:descendants(*id)) nodes_.erase(child);
+        nodes_.erase(*id);
+        return true;
+    }
     bool destroy(Id id) {
-        if (id==root() || !nodes_.contains(id) || nodes_.at(id).kind==Kind::service) return false;
+        if (id==root() || !nodes_.contains(id) || (nodes_.at(id).kind==Kind::service || nodes_.at(id).kind==Kind::player)) return false;
         const auto subtree=descendants(id);
         for (auto child:subtree) nodes_.erase(child);
         nodes_.erase(id);
