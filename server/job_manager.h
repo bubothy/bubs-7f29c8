@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 #include <limits>
+#include "runtime.h"
 namespace rcc {
 enum class JobState { created, running, stopped, failed };
 class JobManager {
@@ -13,18 +14,36 @@ public:
     std::optional<Id> create() {
         if (jobs_.size() >= capacity_ || next_ == std::numeric_limits<Id>::max()) return {};
         const auto id = next_;
-        jobs_.emplace(id, JobState::created);
+        jobs_.try_emplace(id);
         ++next_;
         return id;
     }
     std::optional<JobState> state(Id id) const {
         auto it = jobs_.find(id);
         if (it == jobs_.end()) return {};
-        return it->second;
+        return it->second.state;
     }
-    bool start(Id id) { return transition(id, JobState::created, JobState::running); }
+    bool start(Id id) {
+        auto it = jobs_.find(id);
+        if (it == jobs_.end() || it->second.state != JobState::created) return false;
+        it->second.vm = std::make_unique<RuntimeSession>();
+        it->second.state = JobState::running;
+        return true;
+    }
+    std::optional<ExecutionResult> execute(Id id, const char* source) {
+        auto it = jobs_.find(id);
+        if (it == jobs_.end() || it->second.state != JobState::running) return {};
+        auto result = it->second.vm->execute(source);
+        if (result.status != 0 || !result.accountingOk) finish(id, false);
+        return result;
+    }
     bool finish(Id id, bool success) {
-        return transition(id, JobState::running, success ? JobState::stopped : JobState::failed);
+        auto it = jobs_.find(id);
+        if (it == jobs_.end() || it->second.state != JobState::running) return false;
+        const bool clean = it->second.vm->close();
+        it->second.vm.reset();
+        it->second.state = success && clean ? JobState::stopped : JobState::failed;
+        return clean;
     }
     bool remove(Id id) {
         auto s = state(id);
@@ -33,14 +52,9 @@ public:
     }
     std::size_t size() const { return jobs_.size(); }
 private:
-    bool transition(Id id, JobState from, JobState to) {
-        auto it = jobs_.find(id);
-        if (it == jobs_.end() || it->second != from) return false;
-        it->second = to;
-        return true;
-    }
+    struct Record { JobState state = JobState::created; std::unique_ptr<RuntimeSession> vm; };
     std::size_t capacity_;
     Id next_ = 1;
-    std::map<Id, JobState> jobs_;
+    std::map<Id, Record> jobs_;
 };
 }

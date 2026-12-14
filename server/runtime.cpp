@@ -43,42 +43,70 @@ void interrupt(lua_State* L, int gc) {
     if (budget && budget->remaining > 0) --budget->remaining;
 }
 }
-ExecutionResult executeTrusted(const char* source, Config config) {
-    if (!source || config.memoryBytes < 2 * 1024 * 1024 || config.memoryBytes > 64 * 1024 * 1024 || config.interrupts < 10 || config.interrupts > 10000) {
-        ExecutionResult invalid;
-        invalid.category = "invalid_config";
-        return invalid;
-    }
+struct RuntimeSession::Impl {
+    Config config;
     Budget budget;
-    budget.remaining = config.interrupts;
     Memory memory;
-    memory.limit = config.memoryBytes;
-    std::unique_ptr<lua_State, decltype(&lua_close)> state(lua_newstate(allocate, &memory), lua_close);
-    if (!state) return {};
-    auto* L = state.get();
-    luaL_openlibs(L);
-    luaL_sandbox(L);
-    luaL_sandboxthread(L);
-    lua_setthreaddata(L, &budget);
-    lua_callbacks(L)->interrupt = interrupt;
+    std::unique_ptr<lua_State, decltype(&lua_close)> state{nullptr, lua_close};
+    bool valid = false;
+    bool closed = false;
+    bool failed = false;
+    explicit Impl(Config c) : config(c) {
+        valid = c.memoryBytes >= 2 * 1024 * 1024 && c.memoryBytes <= 64 * 1024 * 1024 && c.interrupts >= 10 && c.interrupts <= 10000;
+        if (!valid) return;
+        memory.limit = c.memoryBytes;
+        state.reset(lua_newstate(allocate, &memory));
+        if (!state) return;
+        auto* L = state.get();
+        luaL_openlibs(L);
+        luaL_sandbox(L);
+        luaL_sandboxthread(L);
+        lua_setthreaddata(L, &budget);
+        lua_callbacks(L)->interrupt = interrupt;
+    }
+};
+RuntimeSession::RuntimeSession(Config config) : impl_(std::make_unique<Impl>(config)) {}
+RuntimeSession::~RuntimeSession() = default;
+bool RuntimeSession::close() {
+    impl_->state.reset();
+    impl_->closed = true;
+    return impl_->memory.used == 0;
+}
+ExecutionResult RuntimeSession::execute(const char* source) {
+    auto& p = *impl_;
+    ExecutionResult result;
+    if (!source || !p.valid) { result.category = "invalid_config"; return result; }
+    if (p.closed || p.failed) { result.category = "session_unavailable"; return result; }
+    if (!p.state) return result;
+    auto& memory = p.memory;
+    auto& budget = p.budget;
+    budget = Budget{p.config.interrupts, false};
+    memory.denied = false;
+    auto* L = p.state.get();
+    lua_settop(L, 0);
     const auto bytecode = Luau::compile(source);
-    int status = luau_load(L, "=self-test", bytecode.data(), bytecode.size(), 0);
+    int status = luau_load(L, "=trusted-job", bytecode.data(), bytecode.size(), 0);
     const bool loadFailed = status != 0;
     if (!loadFailed) status = lua_pcall(L, 0, 1, 0);
     const std::string_view category = status == 0 ? "ok" :
         status == LUA_ERRMEM ? (memory.denied ? "memory_quota" : "memory_error") :
         loadFailed ? "load_error" : budget.exhausted ? "execution_budget" : "runtime_error";
 
-    ExecutionResult result;
     result.category = category;
     result.status = status;
     if (status == 0 && lua_type(L, -1) == LUA_TNUMBER) result.number = lua_tonumber(L, -1);
     result.vmBytes = memory.used;
     result.peakBytes = memory.peak;
     result.remaining = budget.remaining;
-    const bool accountingOk = memory.peak <= memory.limit && memory.used <= memory.peak;
-    state.reset();
-    result.accountingOk = accountingOk && memory.used == 0;
+    result.accountingOk = memory.peak <= memory.limit && memory.used <= memory.peak;
+    lua_settop(L, 0);
+    if (status != 0 || !result.accountingOk) p.failed = true;
+    return result;
+}
+ExecutionResult executeTrusted(const char* source, Config config) {
+    RuntimeSession session(config);
+    auto result = session.execute(source);
+    result.accountingOk = session.close() && result.accountingOk;
     return result;
 }
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <optional>
+#include <memory>
 #include <string_view>
 namespace rcc {
 struct Config {
@@ -14,6 +15,19 @@ struct ExecutionResult {
     std::size_t vmBytes = 0, peakBytes = 0;
     unsigned remaining = 0;
     bool accountingOk = false;
+};
+// Single-threaded persistent VM for trusted embedded source.
+class RuntimeSession {
+public:
+    explicit RuntimeSession(Config config = {});
+    ~RuntimeSession();
+    RuntimeSession(const RuntimeSession&) = delete;
+    RuntimeSession& operator=(const RuntimeSession&) = delete;
+    ExecutionResult execute(const char* source);
+    bool close();
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 // Trusted embedded source only; not an isolation boundary.
 ExecutionResult executeTrusted(const char* source, Config config = {});
