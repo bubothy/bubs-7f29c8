@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.2 native event bridge, v0.4.3-alpha. No game hosting or client compatibility yet.
+Phase 4.2d job event delivery, v0.4.4-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -23,3 +23,5 @@ Run `rccservice --status-demo` for local structured status snapshots before and 
 Run `rccservice --datamodel-demo` for a native object hierarchy example. See [DataModel](docs/datamodel.md).
 
 The experimental EngineEvent exposes Connect only; trusted C++ hosts emit finite numeric payloads via RuntimeSession::emit between executions. Callback errors retire the session. This is not a production isolation boundary or automatic engine event source.
+
+JobManager::emit routes trusted host events to running jobs only. Event delivery counts as an execution in existing diagnostics and callback failures retire the job and its world. No automatic ticking or remote event ingress.

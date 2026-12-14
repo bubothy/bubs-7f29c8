@@ -68,6 +68,19 @@ public:
         }
         return result;
     }
+    // Trusted host delivery between dispatches; same retirement rules as execute.
+    std::optional<ExecutionResult> emit(Id id, double value) {
+        auto it = jobs_.find(id);
+        if (it == jobs_.end() || it->second.state != JobState::running) return {};
+        auto result = it->second.vm->emit(value);
+        ++totals_.executions;
+        if (result.peakBytes > totals_.largestObservedVmPeak) totals_.largestObservedVmPeak = result.peakBytes;
+        if (result.status != 0 || !result.accountingOk) {
+            ++totals_.errors;
+            if (!finish(id, false)) result.accountingOk = false;
+        }
+        return result;
+    }
     bool finish(Id id, bool success) {
         auto it = jobs_.find(id);
         if (it == jobs_.end() || it->second.state != JobState::running) return false;
