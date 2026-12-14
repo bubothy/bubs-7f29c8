@@ -81,6 +81,20 @@ public:
         }
         return result;
     }
+    // Host-only coroutine dispatch; admission errors do not retire a healthy job.
+    std::optional<ExecutionResult> resumeCoroutine(Id id, std::uint64_t coroutineId, const char* source = nullptr) {
+        auto it=jobs_.find(id);
+        if(it==jobs_.end() || it->second.state!=JobState::running || coroutineId==0) return {};
+        auto result=it->second.vm->resumeCoroutineById(coroutineId,source);
+        if(result.category=="invalid_coroutine_state" || result.category=="coroutine_capacity") return result;
+        ++totals_.executions;
+        if(result.peakBytes>totals_.largestObservedVmPeak) totals_.largestObservedVmPeak=result.peakBytes;
+        if((result.status!=0 && result.category!="yielded") || !result.accountingOk) {
+            ++totals_.errors;
+            if(!finish(id,false)) result.accountingOk=false;
+        }
+        return result;
+    }
     bool finish(Id id, bool success) {
         auto it = jobs_.find(id);
         if (it == jobs_.end() || it->second.state != JobState::running) return false;
