@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.5.1-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.2-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -60,3 +60,6 @@ Host player lifecycle: JobManager::addPlayer and removePlayer dispatch connect-o
 Pinned Jolt Physics 5.3.0 and added a native shape creation/volume smoke test. This is dependency verification only: runtime simulation, body synchronization, collisions and raycasts are not yet connected. Existing trusted-script limitations remain.
 
 Native physics prototype: bounded box bodies, static/dynamic collision layers, 60 Hz gravity simulation, position reads and cleanup. The regression checks falling and resting on an anchored floor. Standalone host-only adapter; one library owner must outlive all worlds. DataModel, script APIs and raycasts are not connected yet. Gravity is provisionally 9.81 units/s².
+
+## Compatibility target
+The target is observable 2026 Roblox behavior, not a 2021 revival. Use public documentation and independently reproducible behavior tests; no proprietary source or binaries. Default gravity is 196.2 studs/s². Fixed 60 Hz is provisional, not a claim of adaptive stepping parity. See docs/compatibility.md.
