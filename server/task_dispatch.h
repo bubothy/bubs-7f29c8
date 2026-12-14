@@ -25,6 +25,7 @@ local function schedule(seconds, callback, ...)
     return nextId
 end
 local function cancel(id)
+    if type(id) ~= "number" or id < 1 or id > 2147483647 or id % 1 ~= 0 then return false end
     if id == running or entries[id] == nil then return false end
     entries[id] = nil
     count -= 1
@@ -40,12 +41,17 @@ local function advance()
     for id, entry in pairs(entries) do
         if entry.due <= tick then table.insert(ready,id) end
     end
-    table.sort(ready)
-    for _, id in ipairs(ready) do
+    table.sort(ready, function(a,b)
+        local da, db = entries[a].due, entries[b].due
+        return da < db or (da == db and a < b)
+    end)
+    -- Bound callback dispatch per tick; overdue work retains its priority.
+    for index = 1, math.min(#ready, 8) do
+        local id = ready[index]
         local entry = entries[id]
         if entry then
             running = id
-            local ok, delay = coroutine.resume(entry.thread, 1/60)
+            local ok, delay = coroutine.resume(entry.thread, (tick - (entry.waitStart or tick-1))/60)
             running = nil
             if not ok then
                 cancel(id)
@@ -54,6 +60,7 @@ local function advance()
                 cancel(id)
             else
                 assert(type(delay) == "number" and delay >= 1 and delay <= 216000 and delay % 1 == 0, "invalid task yield")
+                entry.waitStart = tick
                 entry.due = tick + delay
             end
         end

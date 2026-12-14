@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.4.22-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.4.23-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -49,3 +49,5 @@ A private Luau callback registry prototype bounds pending callbacks to 128 per r
 Experimental task API: spawn/defer both run on the next host event tick; delay uses 60 Hz ticks; wait is restricted to scheduler-owned coroutines; cancel accepts numeric task IDs. Dispatch runs before Heartbeat and shares its interrupt budget. This is not Roblox API parity: wait currently returns one tick duration, and task errors retire the session. Only trusted scripts are supported.
 
 Host-only player lifecycle prototype: up to 64 players per world, unique positive safe-integer user IDs, protected Player instances, GetPlayers/GetPlayerByUserId, read-only UserId, Parent and ClassName reads. Integration exercises 32 two-job cycles. PlayerAdded/PlayerRemoving signals, authentication, characters and network admission remain future work.
+
+Scheduler prototype: at most eight ready callbacks per fixed tick, ordered by due tick then ID. Overdue work remains queued; task.wait reports elapsed simulated time. Invalid cancellation IDs return false. Callback execution still shares the VM interrupt budget and can retire a job. Player lifecycle signals and native coroutine generation safeguards remain pending.
