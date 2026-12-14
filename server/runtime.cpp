@@ -179,6 +179,13 @@ int instanceIndex(lua_State* L) {
     if(method=="IsA") { lua_pushcfunction(L,instanceIsA,"IsA"); return 1; }
     if(method=="IsDescendantOf") { lua_pushcfunction(L,instanceIsDescendant,"IsDescendantOf"); return 1; }
     if(method=="GetService" && h->id==h->world->root()) { lua_pushcfunction(L,instanceService,"GetService"); return 1; }
+    if(method=="Heartbeat") {
+        auto node=h->world->get(h->id);
+        if(node && node->kind==DataModel::Kind::service && node->name=="RunService") {
+            lua_pushvalue(L,lua_upvalueindex(1));
+            return 1;
+        }
+    }
     auto p=h->world->getProperty(h->id,method);
     if(p) {
         if(auto s=std::get_if<std::string>(&*p)) { lua_pushlstring(L,s->data(),s->size()); return 1; }
@@ -323,6 +330,9 @@ struct RuntimeSession::Impl {
         }), "nativeConnect", 2);
         lua_setfield(L, -2, "Connect");
         lua_setreadonly(L, -1, true);
+        lua_pushvalue(L, -1);
+        const int heartbeatRef = lua_ref(L, -1);
+        lua_pop(L, 1);
         lua_setglobal(L, "EngineEvent");
         lua_pop(L, 1);
         lua_setglobal(L, "Signal");
@@ -335,7 +345,8 @@ struct RuntimeSession::Impl {
             lua_setfield(L, -2, "__metatable");
             lua_pushcfunction(L, instanceEqual, "instanceEqual");
             lua_setfield(L, -2, "__eq");
-            lua_pushcfunction(L, instanceIndex, "instanceIndex");
+            lua_getref(L, heartbeatRef);
+            lua_pushcclosure(L, instanceIndex, "instanceIndex", 1);
             lua_setfield(L, -2, "__index");
             lua_pushcfunction(L, instanceNewIndex, "instanceNewIndex");
             lua_setfield(L, -2, "__newindex");
@@ -361,6 +372,7 @@ struct RuntimeSession::Impl {
                 lua_setglobal(L, "workspace");
             }
         }
+        lua_unref(L, heartbeatRef);
         luaL_sandbox(L);
         luaL_sandboxthread(L);
         lua_setthreaddata(L, &budget);
