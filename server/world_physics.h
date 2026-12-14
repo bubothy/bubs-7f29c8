@@ -16,7 +16,7 @@ public:
         if(!physics_.gravity(std::get<double>(*model_.getProperty(*workspace,"Gravity")))) return false;
         for(auto it=entries_.begin();it!=entries_.end();) {
             auto n=model_.get(it->first);
-            if(!n || !model_.isDescendantOf(it->first,*workspace) || !n->part.canCollide ||
+            if(!n || !model_.isDescendantOf(it->first,*workspace) || n->part.canCollide!=it->second.last.canCollide ||
                n->part.position!=it->second.last.position || n->part.size!=it->second.last.size ||
                n->part.anchored!=it->second.last.anchored) {
                 physics_.remove(it->second.body); it=entries_.erase(it);
@@ -24,10 +24,10 @@ public:
         }
         for(auto id:model_.descendants(*workspace)) {
             auto n=model_.get(id);
-            if(n->kind!=DataModel::Kind::part || !n->part.canCollide || entries_.contains(id)) continue;
+            if(n->kind!=DataModel::Kind::part || entries_.contains(id)) continue;
             const auto& p=n->part;
             auto body=physics_.box(JPH::RVec3(p.position.x,p.position.y,p.position.z),
-                JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored);
+                JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide);
             if(!body) return false;
             entries_.emplace(id,Entry{*body,p});
         }

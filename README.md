@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.5.3-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.4-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -65,3 +65,5 @@ Native physics prototype: bounded box bodies, static/dynamic collision layers, 6
 The target is observable 2026 Roblox behavior, not a 2021 revival. Use public documentation and independently reproducible behavior tests; no proprietary source or binaries. Default gravity is 196.2 studs/s². Fixed 60 Hz is provisional, not a claim of adaptive stepping parity. See docs/compatibility.md.
 
 Host-driven Workspace physics bridge synchronizes collidable box parts and supports per-world Gravity. Prototype limitations: noncollidable parts are excluded, edits rebuild bodies and reset velocity, orientation is not synchronized, gravity is bounded to +/-10000, and the bridge is not yet wired to the job clock. A failed step may leave partial synchronization; caller must treat it as a failure.
+
+Noncollidable box parts now remain simulated under gravity, using a dedicated noncontact collision layer. CanTouch and CanQuery are not implemented; changing collision state still rebuilds bodies.
