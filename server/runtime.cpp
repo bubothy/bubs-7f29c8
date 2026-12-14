@@ -8,7 +8,7 @@
 #include <lualib.h>
 namespace rcc {
 namespace {
-// Read-only experimental bridge. The owner must outlive the VM.
+// Experimental native bridge. The owner must outlive the VM.
 int worldSize(lua_State* L) {
     auto* world = static_cast<DataModel*>(lua_touserdata(L, lua_upvalueindex(1)));
     lua_pushnumber(L, static_cast<double>(world->size()));
@@ -26,6 +26,31 @@ void pushInstance(lua_State* L, DataModel* world, DataModel::Id id) {
     *h = InstanceHandle{world, id};
     luaL_getmetatable(L, "rcc.Instance");
     lua_setmetatable(L, -2);
+}
+int instanceNew(lua_State* L) {
+    auto* world = static_cast<DataModel*>(lua_touserdata(L, lua_upvalueindex(1)));
+    size_t length = 0;
+    if (lua_type(L, 1) != LUA_TSTRING) luaL_error(L, "class name must be a string");
+    const char* name = luaL_checklstring(L, 1, &length);
+    const std::string_view cls(name, length);
+    DataModel::Kind kind;
+    if (cls == "Folder") kind = DataModel::Kind::folder;
+    else if (cls == "Model") kind = DataModel::Kind::model;
+    else if (cls == "Part") kind = DataModel::Kind::part;
+    else { luaL_error(L, "unsupported instance class"); return 0; }
+    auto parent = world->root();
+    if (!lua_isnoneornil(L, 2)) {
+        auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 2, "rcc.Instance"));
+        if (h->world != world || !world->get(h->id)) luaL_error(L, "invalid parent");
+        parent = h->id;
+    }
+    // Allocate the handle before mutating the native registry.
+    pushInstance(L, world, 0);
+    auto* handle = static_cast<InstanceHandle*>(lua_touserdata(L, -1));
+    auto id = world->create(kind, cls, parent);
+    if (!id) luaL_error(L, "instance creation rejected");
+    handle->id = *id;
+    return 1;
 }
 int instanceEqual(lua_State* L) {
     auto* a = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
@@ -124,6 +149,12 @@ struct RuntimeSession::Impl {
             lua_setglobal(L, "instanceAlive");
             lua_pushcfunction(L, instanceChild, "instanceChild");
             lua_setglobal(L, "instanceChild");
+            lua_newtable(L);
+            lua_pushlightuserdata(L, world);
+            lua_pushcclosure(L, instanceNew, "Instance.new", 1);
+            lua_setfield(L, -2, "new");
+            lua_setreadonly(L, -1, true);
+            lua_setglobal(L, "Instance");
             pushInstance(L, world, world->root());
             lua_setglobal(L, "game");
             if (auto workspace = world->getService("Workspace")) {
