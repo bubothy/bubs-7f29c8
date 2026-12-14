@@ -21,6 +21,18 @@ int instanceAlive(lua_State* L) {
     lua_pushboolean(L, h->world->get(h->id).has_value());
     return 1;
 }
+void pushInstance(lua_State* L, DataModel* world, DataModel::Id id) {
+    auto* h = static_cast<InstanceHandle*>(lua_newuserdata(L, sizeof(InstanceHandle)));
+    *h = InstanceHandle{world, id};
+    luaL_getmetatable(L, "rcc.Instance");
+    lua_setmetatable(L, -2);
+}
+int instanceEqual(lua_State* L) {
+    auto* a = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
+    auto* b = static_cast<InstanceHandle*>(luaL_checkudata(L, 2, "rcc.Instance"));
+    lua_pushboolean(L, a->world == b->world && a->id == b->id);
+    return 1;
+}
 int instanceRoot(lua_State* L) {
     auto* world = static_cast<DataModel*>(lua_touserdata(L, lua_upvalueindex(1)));
     auto* h = static_cast<InstanceHandle*>(lua_newuserdata(L, sizeof(InstanceHandle)));
@@ -101,6 +113,8 @@ struct RuntimeSession::Impl {
             luaL_newmetatable(L, "rcc.Instance");
             lua_pushstring(L, "Instance");
             lua_setfield(L, -2, "__metatable");
+            lua_pushcfunction(L, instanceEqual, "instanceEqual");
+            lua_setfield(L, -2, "__eq");
             lua_setreadonly(L, -1, true);
             lua_pop(L, 1);
             lua_pushlightuserdata(L, world);
@@ -110,6 +124,12 @@ struct RuntimeSession::Impl {
             lua_setglobal(L, "instanceAlive");
             lua_pushcfunction(L, instanceChild, "instanceChild");
             lua_setglobal(L, "instanceChild");
+            pushInstance(L, world, world->root());
+            lua_setglobal(L, "game");
+            if (auto workspace = world->getService("Workspace")) {
+                pushInstance(L, world, *workspace);
+                lua_setglobal(L, "workspace");
+            }
         }
         luaL_sandbox(L);
         luaL_sandboxthread(L);
