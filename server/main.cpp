@@ -53,7 +53,7 @@ bool check(const char* source, std::string_view expectedCategory, double expecte
 }
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "RCCService 0.4.14-alpha\n";
+        std::cout << "RCCService 0.4.15-alpha\n";
         return 0;
     }
     if (argc >= 2 && std::string_view(argv[1]) == "--check-config") {
