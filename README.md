@@ -9,10 +9,22 @@ cmake -S . -B build
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
-See [architecture](docs/architecture.md). GitHub Actions builds Windows and Linux.
+See [architecture](docs/architecture.md).
 
-## CI binaries
-Successful GitHub Actions builds upload Windows ZIP and Linux TAR.GZ packages with SHA-256 checksum files. Artifacts are retained for 14 days. Extract the package and run the executable in stage/bin with --version or --self-test. These are experimental smoke-test executables, not game servers.
+## CI verification
+
+Run the same verification Jenkins uses from the repository root on Linux or Windows:
+
+```sh
+cmake -P ci/verify.cmake
+```
+
+The verifier builds Release, runs CTest, installs and packages the binary, then smoke-tests
+the executable from the extracted archive. It writes the JUnit report to `build-ci/ctest.xml`
+and successful Windows ZIP or Linux TAR.GZ packages with SHA-256 files to `build-ci/dist/`.
+See [Jenkins setup](docs/ci.md) to run verification automatically.
+
+The GitHub Actions workflow also publishes its own packages and retains them for 14 days.
 
 Run `rccservice --job-demo` for a synchronous trusted arithmetic job. See [job lifecycle](docs/jobs.md).
 
