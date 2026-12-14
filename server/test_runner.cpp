@@ -30,6 +30,15 @@ int rcc_engine_clock_tests();
 int rcc_run_service_tests();
 int rcc_task_queue_tests();
 int rcc_clock_task_tests();
+int rcc_coroutine_lifecycle_tests();
+int rcc_coroutine_budget_tests();
+int rcc_host_coroutine_tests();
+int rcc_multi_coroutine_tests();
+int rcc_job_coroutine_tests();
+int rcc_clock_coroutine_tests();
+int rcc_script_task_tests();
+int rcc_task_dispatch_tests();
+int rcc_player_integration_tests();
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     const std::string_view name = argv[1];
@@ -63,6 +72,15 @@ int main(int argc, char** argv) {
     if (name == "run_service_tests") return rcc_run_service_tests();
     if (name == "task_queue_tests") return rcc_task_queue_tests();
     if (name == "clock_task_tests") return rcc_clock_task_tests();
+    if (name == "coroutine_lifecycle_tests") return rcc_coroutine_lifecycle_tests();
+    if (name == "coroutine_budget_tests") return rcc_coroutine_budget_tests();
+    if (name == "host_coroutine_tests") return rcc_host_coroutine_tests();
+    if (name == "multi_coroutine_tests") return rcc_multi_coroutine_tests();
+    if (name == "job_coroutine_tests") return rcc_job_coroutine_tests();
+    if (name == "clock_coroutine_tests") return rcc_clock_coroutine_tests();
+    if (name == "script_task_tests") return rcc_script_task_tests();
+    if (name == "task_dispatch_tests") return rcc_task_dispatch_tests();
+    if (name == "player_integration_tests") return rcc_player_integration_tests();
     std::cerr << "Unknown test\n";
     return 2;
 }

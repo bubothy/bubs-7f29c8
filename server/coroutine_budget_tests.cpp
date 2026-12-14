@@ -11,4 +11,5 @@ int main(){
     auto e=event.emit(1);
     if(e.status==0||e.category!="execution_budget"||!event.close()) return 4;
     return 0;
+    return 0;
 }

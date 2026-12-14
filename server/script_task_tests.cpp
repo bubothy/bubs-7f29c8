@@ -29,4 +29,5 @@ int main() {
     x=a.execute("local id=registry.register(function() end); return id");
     if(x.status||x.number!=130) return fail(6);
     return a.close()&&b.close()?0:7;
+    return 0;
 }

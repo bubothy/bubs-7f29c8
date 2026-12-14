@@ -14,4 +14,5 @@ int main(){
     auto x=other.create();
     if(!x||!other.resume(*x)||!other.suspend(*x)||!other.cancel(*x)) return 7;
     return 0;
+    return 0;
 }

@@ -17,4 +17,5 @@ int main() {
     if(a.resumeCoroutine("coroutine.yield()").category!="yielded") return 8;
     if(!a.close()||!b.close()) return 9;
     return 0;
+    return 0;
 }

@@ -22,4 +22,5 @@ int main() {
     r=clock.advance(clock.step);
     if(!r||r->resumeRejected!=1||r->resumeFailed!=1||jobs.state(*b)!=rcc::JobState::failed||jobs.state(*a)!=rcc::JobState::running) return 10;
     return jobs.shutdown()?0:11;
+    return 0;
 }

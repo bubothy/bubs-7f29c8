@@ -20,4 +20,5 @@ int main() {
     x=jobs.resumeCoroutine(*b,2,"coroutine.yield()");
     if(!x||x->category!="yielded"||!jobs.shutdown()||jobs.resumeCoroutine(*b,2)) return 10;
     return 0;
+    return 0;
 }

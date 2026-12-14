@@ -16,4 +16,5 @@ int main() {
     if(x.category!="yielded"||c.resumeCoroutine().category!="runtime_error") return 9;
     if(c.execute("return 1").category!="session_unavailable"||!c.close()) return 10;
     return 0;
+    return 0;
 }
