@@ -14,3 +14,6 @@ Native fixed-schema properties use a variant of string, bool, double, Vector3 an
 
 ## Phase 2.5
 The native getService API lazily creates one protected root child per supported service name: Workspace, Players, Lighting, ReplicatedStorage and ServerStorage. Services consume normal instance capacity, cannot be created via create, renamed, reparented or destroyed. Ordinary instances with matching names do not impersonate services. Registry lookup is per DataModel. Services are structural placeholders only; no player management, lighting, replication or storage behavior or access enforcement yet.
+
+## Phase 2.6
+Each running job owns a separate native DataModel alongside its VM. JobManager accepts an optional world capacity (default 1024 instances, including root). World IDs are local to each model, not globally unique. The native world(id) accessor returns a borrowed pointer valid only while the job remains running; callers must not retain it across finish, execution failure, shutdown or manager destruction. Worlds are released on those transitions. This is single-threaded logical separation, not OS security isolation. Luau cannot access the world yet.
