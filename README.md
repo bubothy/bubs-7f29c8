@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.4.24-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.4.25-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -53,3 +53,5 @@ Host-only player lifecycle prototype: up to 64 players per world, unique positiv
 Scheduler prototype: at most eight ready callbacks per fixed tick, ordered by due tick then ID. Overdue work remains queued; task.wait reports elapsed simulated time. Invalid cancellation IDs return false. Callback execution still shares the VM interrupt budget and can retire a job. Player lifecycle signals and native coroutine generation safeguards remain pending.
 
 Host clock resumes now capture a coroutine generation and reject missing or replaced suspended threads. Pending resumes still occupy queue capacity until cancellation or dispatch.
+
+Host player lifecycle: JobManager::addPlayer and removePlayer dispatch connect-only PlayerAdded after insertion and PlayerRemoving before deletion. Direct DataModel mutations bypass events. Callback failure retires the job. Events are synchronous and trusted-host only.

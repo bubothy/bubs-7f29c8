@@ -213,6 +213,13 @@ int instanceIndex(lua_State* L) {
             return 1;
         }
     }
+    if(method=="PlayerAdded" || method=="PlayerRemoving") {
+        auto node=h->world->get(h->id);
+        if(node && node->kind==DataModel::Kind::service && node->name=="Players") {
+            lua_pushvalue(L,lua_upvalueindex(method=="PlayerAdded"?2:3));
+            return 1;
+        }
+    }
     if(method=="Heartbeat") {
         auto node=h->world->get(h->id);
         if(node && node->kind==DataModel::Kind::service && node->name=="RunService") {
@@ -325,6 +332,8 @@ struct RuntimeSession::Impl {
     std::unique_ptr<lua_State, decltype(&lua_close)> state{nullptr, lua_close};
     int nativeFire = -1;
     int taskAdvance = -1;
+    int playerFire[2] = {-1,-1};
+    DataModel* worldOwner = nullptr;
     struct Thread { int ref=-1; lua_State* state=nullptr; std::uint64_t generation=0; };
     std::map<std::uint64_t, Thread> threads;
     std::uint64_t nextGeneration=1;
@@ -375,6 +384,47 @@ struct RuntimeSession::Impl {
         lua_pop(L, 1);
         lua_setglobal(L, "Signal");
         if (world) {
+            worldOwner=world;
+            int playerPublic[2];
+            const auto playerCode=Luau::compile(R"LUA(
+local slots={}
+local nextId,count=0,0
+local public={}
+function public:Connect(fn)
+    assert(self==public and type(fn)=="function" and count<128 and nextId<2147483647)
+    nextId+=1
+    local id=nextId
+    slots[id]=fn
+    count+=1
+    local connection={}
+    function connection:Disconnect()
+        assert(self==connection)
+        if slots[id] then slots[id]=nil; count-=1 end
+    end
+    function connection:IsConnected()
+        assert(self==connection)
+        return slots[id]~=nil
+    end
+    return table.freeze(connection)
+end
+local function fire(player)
+    local ids={}
+    for id in pairs(slots) do table.insert(ids,id) end
+    table.sort(ids)
+    for _,id in ipairs(ids) do
+        if slots[id] then slots[id](player) end
+    end
+end
+return table.freeze(public),fire
+)LUA");
+            for(int i=0;i<2;++i) {
+                if(luau_load(L,"=player-event",playerCode.data(),playerCode.size(),0)!=0 ||
+                   lua_pcall(L,0,2,0)!=0) { state.reset(); return; }
+                playerFire[i]=lua_ref(L,-1);
+                lua_pop(L,1);
+                playerPublic[i]=lua_ref(L,-1);
+                lua_pop(L,1);
+            }
             lua_pushlightuserdata(L, world);
             lua_pushcclosure(L, worldSize, "worldSize", 1);
             lua_setglobal(L, "worldSize");
@@ -384,7 +434,11 @@ struct RuntimeSession::Impl {
             lua_pushcfunction(L, instanceEqual, "instanceEqual");
             lua_setfield(L, -2, "__eq");
             lua_getref(L, heartbeatRef);
-            lua_pushcclosure(L, instanceIndex, "instanceIndex", 1);
+            lua_getref(L,playerPublic[0]);
+            lua_getref(L,playerPublic[1]);
+            lua_pushcclosure(L, instanceIndex, "instanceIndex", 3);
+            lua_unref(L,playerPublic[0]);
+            lua_unref(L,playerPublic[1]);
             lua_setfield(L, -2, "__index");
             lua_pushcfunction(L, instanceNewIndex, "instanceNewIndex");
             lua_setfield(L, -2, "__newindex");
@@ -479,6 +533,38 @@ ExecutionResult RuntimeSession::emit(double value) {
     lua_pushnumber(L,value);
     status=lua_pcall(L,1,0,0);
     }
+    if(status==0 && p.budget.exhausted) status=LUA_ERRRUN;
+    result.status=status;
+    result.category=status==0?"ok":status==LUA_ERRMEM?(p.memory.denied?"memory_quota":"memory_error"):p.budget.exhausted?"execution_budget":"runtime_error";
+    result.vmBytes=p.memory.used;
+    result.peakBytes=p.memory.peak;
+    result.remaining=p.budget.remaining;
+    result.accountingOk=p.memory.peak<=p.memory.limit && p.memory.used<=p.memory.peak;
+    lua_settop(L,0);
+    if(status!=0 || !result.accountingOk) p.failed=true;
+    return result;
+}
+ExecutionResult RuntimeSession::emitPlayer(std::uint64_t id,bool removing) {
+    auto& p=*impl_;
+    ExecutionResult result;
+    if(p.closed || p.failed || !p.state || !p.worldOwner) return result;
+    auto node=p.worldOwner->get(id);
+    if(!node || node->kind!=DataModel::Kind::player) { result.category="invalid_event"; return result; }
+    p.budget=Budget{p.config.interrupts,false};
+    p.memory.denied=false;
+    auto* L=p.state.get();
+    lua_settop(L,0);
+    struct Payload { DataModel* world; std::uint64_t id; int ref; };
+    Payload payload{p.worldOwner,id,p.playerFire[removing?1:0]};
+    lua_pushcfunction(L,(+[](lua_State* L)->int {
+        auto* data=static_cast<Payload*>(lua_touserdata(L,1));
+        lua_getref(L,data->ref);
+        pushInstance(L,data->world,data->id);
+        lua_call(L,1,0);
+        return 0;
+    }),"emitPlayer");
+    lua_pushlightuserdata(L,&payload);
+    int status=lua_pcall(L,1,0,0);
     if(status==0 && p.budget.exhausted) status=LUA_ERRRUN;
     result.status=status;
     result.category=status==0?"ok":status==LUA_ERRMEM?(p.memory.denied?"memory_quota":"memory_error"):p.budget.exhausted?"execution_budget":"runtime_error";
