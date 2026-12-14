@@ -110,6 +110,60 @@ int instanceService(lua_State* L) {
     out->id=*id;
     return 1;
 }
+using V=DataModel::Vector3;
+using C=DataModel::Color3;
+template<class T> T value(lua_State* L,int i,const char* name) { return *static_cast<T*>(luaL_checkudata(L,i,name)); }
+template<class T> void pushValue(lua_State* L,T v,const char* name) {
+    *static_cast<T*>(lua_newuserdata(L,sizeof(T)))=v;
+    luaL_getmetatable(L,name); lua_setmetatable(L,-2);
+}
+bool hasType(lua_State* L,int i,const char* name) {
+    if(lua_type(L,i)!=LUA_TUSERDATA || !lua_getmetatable(L,i)) return false;
+    luaL_getmetatable(L,name); bool same=lua_rawequal(L,-1,-2); lua_pop(L,2); return same;
+}
+double number(lua_State* L,int i) {
+    if(lua_type(L,i)!=LUA_TNUMBER) luaL_error(L,"number required");
+    double n=lua_tonumber(L,i); if(!std::isfinite(n)) luaL_error(L,"finite number required"); return n;
+}
+void pushVector(lua_State* L,V v) {
+    if(!std::isfinite(v.x)||!std::isfinite(v.y)||!std::isfinite(v.z)) luaL_error(L,"vector overflow");
+    pushValue(L,v,"rcc.Vector3");
+}
+int vectorNew(lua_State* L) { if(lua_gettop(L)==0) pushVector(L,{0,0,0}); else pushVector(L,{number(L,1),number(L,2),number(L,3)}); return 1; }
+int vectorIndex(lua_State* L) {
+    auto v=value<V>(L,1,"rcc.Vector3"); size_t n=0; const char* s=luaL_checklstring(L,2,&n); std::string_view k(s,n);
+    if(k=="X") lua_pushnumber(L,v.x); else if(k=="Y") lua_pushnumber(L,v.y); else if(k=="Z") lua_pushnumber(L,v.z);
+    else if(k=="Magnitude") { double m=std::hypot(v.x,v.y,v.z); if(!std::isfinite(m)) luaL_error(L,"magnitude overflow"); lua_pushnumber(L,m); }
+    else if(k=="Unit") { double scale=std::max({std::abs(v.x),std::abs(v.y),std::abs(v.z)}); if(scale==0) luaL_error(L,"zero vector"); V u{v.x/scale,v.y/scale,v.z/scale}; double m=std::hypot(u.x,u.y,u.z); pushVector(L,{u.x/m,u.y/m,u.z/m}); }
+    else luaL_error(L,"unknown vector member"); return 1;
+}
+int vectorAdd(lua_State* L) { auto a=value<V>(L,1,"rcc.Vector3"),b=value<V>(L,2,"rcc.Vector3"); pushVector(L,{a.x+b.x,a.y+b.y,a.z+b.z}); return 1; }
+int vectorSub(lua_State* L) { auto a=value<V>(L,1,"rcc.Vector3"),b=value<V>(L,2,"rcc.Vector3"); pushVector(L,{a.x-b.x,a.y-b.y,a.z-b.z}); return 1; }
+int vectorMul(lua_State* L) { int i=lua_type(L,1)==LUA_TNUMBER?2:1; auto a=value<V>(L,i,"rcc.Vector3"); double b=number(L,3-i); pushVector(L,{a.x*b,a.y*b,a.z*b}); return 1; }
+int vectorDiv(lua_State* L) { auto a=value<V>(L,1,"rcc.Vector3"); double b=number(L,2); if(b==0) luaL_error(L,"division by zero"); pushVector(L,{a.x/b,a.y/b,a.z/b}); return 1; }
+int vectorEq(lua_State* L) { lua_pushboolean(L,value<V>(L,1,"rcc.Vector3")==value<V>(L,2,"rcc.Vector3")); return 1; }
+int colorMake(lua_State* L,double max) { C c{number(L,1),number(L,2),number(L,3)}; if(c.r<0||c.g<0||c.b<0||c.r>max||c.g>max||c.b>max) luaL_error(L,"color out of range"); pushValue(L,C{c.r/max,c.g/max,c.b/max},"rcc.Color3"); return 1; }
+int colorNew(lua_State* L) { if(lua_gettop(L)==0) { pushValue(L,C{0,0,0},"rcc.Color3"); return 1; } return colorMake(L,1); }
+int colorRGB(lua_State* L) { return colorMake(L,255); }
+int colorIndex(lua_State* L) { auto c=value<C>(L,1,"rcc.Color3"); size_t n=0; const char* s=luaL_checklstring(L,2,&n); std::string_view k(s,n); if(k=="R") lua_pushnumber(L,c.r); else if(k=="G") lua_pushnumber(L,c.g); else if(k=="B") lua_pushnumber(L,c.b); else luaL_error(L,"unknown color member"); return 1; }
+int colorEq(lua_State* L) { lua_pushboolean(L,value<C>(L,1,"rcc.Color3")==value<C>(L,2,"rcc.Color3")); return 1; }
+void registerValues(lua_State* L) {
+    luaL_newmetatable(L,"rcc.Vector3");
+    lua_pushstring(L,"Vector3"); lua_setfield(L,-2,"__metatable");
+    lua_pushcfunction(L,vectorIndex,"vectorIndex"); lua_setfield(L,-2,"__index");
+    lua_pushcfunction(L,vectorAdd,"vectorAdd"); lua_setfield(L,-2,"__add");
+    lua_pushcfunction(L,vectorSub,"vectorSub"); lua_setfield(L,-2,"__sub");
+    lua_pushcfunction(L,vectorMul,"vectorMul"); lua_setfield(L,-2,"__mul");
+    lua_pushcfunction(L,vectorDiv,"vectorDiv"); lua_setfield(L,-2,"__div");
+    lua_pushcfunction(L,vectorEq,"vectorEq"); lua_setfield(L,-2,"__eq");
+    lua_setreadonly(L,-1,true); lua_pop(L,1);
+    lua_newtable(L); lua_pushcfunction(L,vectorNew,"Vector3.new"); lua_setfield(L,-2,"new"); lua_setreadonly(L,-1,true); lua_setglobal(L,"Vector3");
+    luaL_newmetatable(L,"rcc.Color3"); lua_pushstring(L,"Color3"); lua_setfield(L,-2,"__metatable");
+    lua_pushcfunction(L,colorIndex,"colorIndex"); lua_setfield(L,-2,"__index");
+    lua_pushcfunction(L,colorEq,"colorEq"); lua_setfield(L,-2,"__eq");
+    lua_setreadonly(L,-1,true); lua_pop(L,1);
+    lua_newtable(L); lua_pushcfunction(L,colorNew,"Color3.new"); lua_setfield(L,-2,"new"); lua_pushcfunction(L,colorRGB,"Color3.fromRGB"); lua_setfield(L,-2,"fromRGB"); lua_setreadonly(L,-1,true); lua_setglobal(L,"Color3");
+}
 int instanceIndex(lua_State* L) {
     auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
     size_t len=0;
@@ -129,6 +183,8 @@ int instanceIndex(lua_State* L) {
         if(auto s=std::get_if<std::string>(&*p)) { lua_pushlstring(L,s->data(),s->size()); return 1; }
         if(auto v=std::get_if<bool>(&*p)) { lua_pushboolean(L,*v); return 1; }
         if(auto v=std::get_if<double>(&*p)) { lua_pushnumber(L,*v); return 1; }
+        if(auto v=std::get_if<V>(&*p)) { pushVector(L,*v); return 1; }
+        if(auto v=std::get_if<C>(&*p)) { pushValue(L,*v,"rcc.Color3"); return 1; }
     }
     luaL_error(L,"unsupported property or destroyed instance");
     return 0;
@@ -145,6 +201,10 @@ int instanceNewIndex(lua_State* L) {
             case LUA_TSTRING: { size_t n=0; const char* s=lua_tolstring(L,3,&n); if(n>128) break; value=std::string(s,n); ok=true; break; }
             case LUA_TBOOLEAN: value=bool(lua_toboolean(L,3)); ok=true; break;
             case LUA_TNUMBER: value=lua_tonumber(L,3); ok=true; break;
+            case LUA_TUSERDATA:
+                if(hasType(L,3,"rcc.Vector3")) { value=*static_cast<V*>(lua_touserdata(L,3)); ok=true; }
+                else if(hasType(L,3,"rcc.Color3")) { value=*static_cast<C*>(lua_touserdata(L,3)); ok=true; }
+                break;
             default: break;
         }
         if(ok) ok=h->world->setProperty(h->id,std::string_view(key,len),value);
@@ -232,6 +292,7 @@ struct RuntimeSession::Impl {
         if (!state) return;
         auto* L = state.get();
         luaL_openlibs(L);
+        registerValues(L);
         if (world) {
             lua_pushlightuserdata(L, world);
             lua_pushcclosure(L, worldSize, "worldSize", 1);

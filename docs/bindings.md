@@ -16,3 +16,6 @@ Dot notation reads Name, Anchored, CanCollide, Transparency and Reflectance wher
 
 ## Phase 3.6
 Instance methods: FindFirstChild (direct only), GetChildren, GetDescendants (creation-ID order), IsA (limited class hierarchy), IsDescendantOf, Destroy, and root-only GetService. Lists are snapshots. Destroy invalidates subtree handles and rejects protected objects. Native temporary allocations are not included in VM quota; trusted scripts only. Parent assignment remains deferred.
+
+## Phase 3.7
+Immutable double-precision Vector3 and Color3 userdata, constructors, components, vector arithmetic, Magnitude and Unit, exact equality, and Position/Size/Color round trips. Zero normalization, nonfinite values, overflow, division by zero and out-of-range colors are rejected. Scalar multiplication only; no full Roblox compatibility. Trusted scripts only.
