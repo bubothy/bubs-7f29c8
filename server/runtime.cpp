@@ -327,6 +327,7 @@ struct RuntimeSession::Impl {
     int taskAdvance = -1;
     struct Thread { int ref=-1; lua_State* state=nullptr; std::uint64_t generation=0; };
     std::map<std::uint64_t, Thread> threads;
+    std::uint64_t nextGeneration=1;
     bool valid = false;
     bool closed = false;
     bool failed = false;
