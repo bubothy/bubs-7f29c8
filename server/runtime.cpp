@@ -95,7 +95,7 @@ int instanceIsA(lua_State* L) {
         match=cls=="Instance" || (node->kind==K::root && cls=="DataModel") ||
             (node->kind==K::folder && cls=="Folder") || (node->kind==K::model && cls=="Model") ||
             (node->kind==K::part && (cls=="Part" || cls=="BasePart")) ||
-            (node->kind==K::service && cls==node->name);
+            (node->kind==K::service && cls==node->name) || (node->kind==K::player && cls=="Player");
     }
     lua_pushboolean(L,match);
     return 1;
@@ -167,6 +167,24 @@ void registerValues(lua_State* L) {
     lua_setreadonly(L,-1,true); lua_pop(L,1);
     lua_newtable(L); lua_pushcfunction(L,colorNew,"Color3.new"); lua_setfield(L,-2,"new"); lua_pushcfunction(L,colorRGB,"Color3.fromRGB"); lua_setfield(L,-2,"fromRGB"); lua_setreadonly(L,-1,true); lua_setglobal(L,"Color3");
 }
+int playersList(lua_State* L) {
+    auto* h=liveHandle(L,1);
+    { auto n=h->world->get(h->id); if(n->kind!=DataModel::Kind::service || n->name!="Players") luaL_error(L,"Players receiver required"); }
+    auto ids=h->world->players();
+    lua_createtable(L,static_cast<int>(ids.size()),0);
+    int i=1;
+    for(auto id:ids) { pushInstance(L,h->world,id); lua_rawseti(L,-2,i++); }
+    return 1;
+}
+int playersLookup(lua_State* L) {
+    auto* h=liveHandle(L,1);
+    { auto n=h->world->get(h->id); if(n->kind!=DataModel::Kind::service || n->name!="Players") luaL_error(L,"Players receiver required"); }
+    double uid=number(L,2);
+    if(uid<1 || uid>9007199254740991.0 || std::floor(uid)!=uid) luaL_error(L,"invalid user ID");
+    auto id=h->world->playerByUserId(static_cast<std::uint64_t>(uid));
+    if(id) pushInstance(L,h->world,*id); else lua_pushnil(L);
+    return 1;
+}
 int instanceIndex(lua_State* L) {
     auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
     size_t len=0;
@@ -181,6 +199,20 @@ int instanceIndex(lua_State* L) {
     if(method=="IsA") { lua_pushcfunction(L,instanceIsA,"IsA"); return 1; }
     if(method=="IsDescendantOf") { lua_pushcfunction(L,instanceIsDescendant,"IsDescendantOf"); return 1; }
     if(method=="GetService" && h->id==h->world->root()) { lua_pushcfunction(L,instanceService,"GetService"); return 1; }
+    if(method=="Parent" || method=="ClassName" || method=="GetPlayers" || method=="GetPlayerByUserId") {
+        auto n=h->world->get(h->id);
+        if(method=="Parent") { if(n->parent) pushInstance(L,h->world,*n->parent); else lua_pushnil(L); return 1; }
+        if(method=="ClassName") {
+            using K=DataModel::Kind;
+            const char* cls=n->kind==K::root?"DataModel":n->kind==K::folder?"Folder":n->kind==K::model?"Model":n->kind==K::part?"Part":n->kind==K::player?"Player":n->name.c_str();
+            lua_pushstring(L,cls); return 1;
+        }
+        if(n->kind==DataModel::Kind::service && n->name=="Players") {
+            if(method=="GetPlayers") lua_pushcfunction(L,playersList,"GetPlayers");
+            else lua_pushcfunction(L,playersLookup,"GetPlayerByUserId");
+            return 1;
+        }
+    }
     if(method=="Heartbeat") {
         auto node=h->world->get(h->id);
         if(node && node->kind==DataModel::Kind::service && node->name=="RunService") {
