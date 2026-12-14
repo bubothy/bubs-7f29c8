@@ -48,7 +48,7 @@ public:
     explicit PhysicsWorld(PhysicsLibrary&) {
         bodies_.reserve(256);
         system_.Init(256,0,4096,4096,broad_,against_,pair_);
-        system_.SetGravity(JPH::Vec3(0,-9.81f,0));
+        system_.SetGravity(JPH::Vec3(0,-196.2f,0));
     }
     PhysicsWorld(const PhysicsWorld&)=delete;
     PhysicsWorld& operator=(const PhysicsWorld&)=delete;
