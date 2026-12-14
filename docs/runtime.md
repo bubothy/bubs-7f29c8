@@ -3,3 +3,6 @@ Luau is pinned to upstream release 0.680 commit e190754565fd9aae95d81007902fe184
 
 ## VM allocation quota
 The smoke-test VM uses a 4 MiB allocator cap. Allocation growth beyond the cap is rejected, and a test checks LUA_ERRMEM. This does not cap compiler allocations, host memory or OS resources. Only embedded trusted tests are supported.
+
+## Diagnostics
+Smoke tests emit key=value records with epoch milliseconds, test severity, outcome category, VM allocation usage and peak, and remaining interrupt callbacks. Expected failures must match their specific category. These are test diagnostics, not production logging or a security boundary.
