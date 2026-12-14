@@ -314,7 +314,7 @@ struct RuntimeSession::Impl {
         lua_newtable(L);
         lua_getfield(L, -2, "Connect");
         lua_pushvalue(L, -3);
-        lua_pushcclosure(L, [](lua_State* L) -> int {
+        lua_pushcclosure(L, (+[](lua_State* L) -> int {
             lua_pushvalue(L, lua_upvalueindex(1));
             lua_pushvalue(L, lua_upvalueindex(2));
             lua_pushvalue(L, 2);
