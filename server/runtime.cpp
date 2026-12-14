@@ -1,4 +1,5 @@
 #include "runtime.h"
+#include "datamodel.h"
 #include <memory>
 #include <cstdlib>
 #include <algorithm>
@@ -7,6 +8,12 @@
 #include <lualib.h>
 namespace rcc {
 namespace {
+// Read-only experimental bridge. The owner must outlive the VM.
+int worldSize(lua_State* L) {
+    auto* world = static_cast<DataModel*>(lua_touserdata(L, lua_upvalueindex(1)));
+    lua_pushnumber(L, static_cast<double>(world->size()));
+    return 1;
+}
 struct Budget { unsigned remaining = 100; bool exhausted = false; };
 struct Memory {
     std::size_t used = 0;
@@ -51,7 +58,7 @@ struct RuntimeSession::Impl {
     bool valid = false;
     bool closed = false;
     bool failed = false;
-    explicit Impl(Config c) : config(c) {
+    explicit Impl(Config c, DataModel* world) : config(c) {
         valid = c.memoryBytes >= 2 * 1024 * 1024 && c.memoryBytes <= 64 * 1024 * 1024 && c.interrupts >= 10 && c.interrupts <= 10000;
         if (!valid) return;
         memory.limit = c.memoryBytes;
@@ -59,13 +66,18 @@ struct RuntimeSession::Impl {
         if (!state) return;
         auto* L = state.get();
         luaL_openlibs(L);
+        if (world) {
+            lua_pushlightuserdata(L, world);
+            lua_pushcclosure(L, worldSize, "worldSize", 1);
+            lua_setglobal(L, "worldSize");
+        }
         luaL_sandbox(L);
         luaL_sandboxthread(L);
         lua_setthreaddata(L, &budget);
         lua_callbacks(L)->interrupt = interrupt;
     }
 };
-RuntimeSession::RuntimeSession(Config config) : impl_(std::make_unique<Impl>(config)) {}
+RuntimeSession::RuntimeSession(Config config, DataModel* world) : impl_(std::make_unique<Impl>(config, world)) {}
 RuntimeSession::~RuntimeSession() = default;
 bool RuntimeSession::close() {
     impl_->state.reset();
