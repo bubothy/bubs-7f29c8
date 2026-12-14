@@ -13,3 +13,6 @@ Instance.new(className, optionalParent) creates Folder, Model or Part with the c
 
 ## Phase 3.5
 Dot notation reads Name, Anchored, CanCollide, Transparency and Reflectance where supported by the native schema. Assignments use strict string, boolean or numeric types and native validation. Protected instances cannot be modified. Unknown properties, stale handles and unsupported vector/color reads raise errors. Parent, methods and vector/color bindings are deferred. Properties remain metadata only; trusted scripts only.
+
+## Phase 3.6
+Instance methods: FindFirstChild (direct only), GetChildren, GetDescendants (creation-ID order), IsA (limited class hierarchy), IsDescendantOf, Destroy, and root-only GetService. Lists are snapshots. Destroy invalidates subtree handles and rejects protected objects. Native temporary allocations are not included in VM quota; trusted scripts only. Parent assignment remains deferred.

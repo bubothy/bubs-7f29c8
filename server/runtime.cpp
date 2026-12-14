@@ -52,12 +52,79 @@ int instanceNew(lua_State* L) {
     handle->id = *id;
     return 1;
 }
+int instanceChild(lua_State* L);
+InstanceHandle* liveHandle(lua_State* L, int index) {
+    auto* h=static_cast<InstanceHandle*>(luaL_checkudata(L,index,"rcc.Instance"));
+    if(!h->world->get(h->id)) luaL_error(L,"destroyed instance");
+    return h;
+}
+int instanceList(lua_State* L, bool recursive) {
+    auto* h=liveHandle(L,1);
+    auto ids=recursive?h->world->descendants(h->id):h->world->children(h->id);
+    lua_createtable(L,static_cast<int>(ids.size()),0);
+    int i=1;
+    for(auto id:ids) { pushInstance(L,h->world,id); lua_rawseti(L,-2,i++); }
+    return 1;
+}
+int instanceChildren(lua_State* L) { return instanceList(L,false); }
+int instanceDescendants(lua_State* L) { return instanceList(L,true); }
+int instanceDestroy(lua_State* L) {
+    auto* h=liveHandle(L,1);
+    if(!h->world->destroy(h->id)) luaL_error(L,"destruction rejected");
+    return 0;
+}
+int instanceIsDescendant(lua_State* L) {
+    auto* h=liveHandle(L,1);
+    auto* a=liveHandle(L,2);
+    lua_pushboolean(L,h->world==a->world && h->world->isDescendantOf(h->id,a->id));
+    return 1;
+}
+int instanceIsA(lua_State* L) {
+    auto* h=liveHandle(L,1);
+    size_t n=0;
+    if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"class must be a string");
+    const char* s=luaL_checklstring(L,2,&n);
+    const std::string_view cls(s,n);
+    bool match=false;
+    {
+        auto node=h->world->get(h->id);
+        using K=DataModel::Kind;
+        match=cls=="Instance" || (node->kind==K::root && cls=="DataModel") ||
+            (node->kind==K::folder && cls=="Folder") || (node->kind==K::model && cls=="Model") ||
+            (node->kind==K::part && (cls=="Part" || cls=="BasePart")) ||
+            (node->kind==K::service && cls==node->name);
+    }
+    lua_pushboolean(L,match);
+    return 1;
+}
+int instanceService(lua_State* L) {
+    auto* h=liveHandle(L,1);
+    if(h->id!=h->world->root()) luaL_error(L,"GetService requires DataModel");
+    size_t n=0;
+    if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"service name must be a string");
+    const char* s=luaL_checklstring(L,2,&n);
+    pushInstance(L,h->world,0);
+    auto* out=static_cast<InstanceHandle*>(lua_touserdata(L,-1));
+    auto id=h->world->getService(std::string_view(s,n));
+    if(!id) luaL_error(L,"service unavailable");
+    out->id=*id;
+    return 1;
+}
 int instanceIndex(lua_State* L) {
     auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
     size_t len=0;
     if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"property key must be a string");
     const char* key=luaL_checklstring(L,2,&len);
-    auto p=h->world->getProperty(h->id,std::string_view(key,len));
+    liveHandle(L,1);
+    const std::string_view method(key,len);
+    if(method=="FindFirstChild") { lua_pushcfunction(L,instanceChild,"FindFirstChild"); return 1; }
+    if(method=="GetChildren") { lua_pushcfunction(L,instanceChildren,"GetChildren"); return 1; }
+    if(method=="GetDescendants") { lua_pushcfunction(L,instanceDescendants,"GetDescendants"); return 1; }
+    if(method=="Destroy") { lua_pushcfunction(L,instanceDestroy,"Destroy"); return 1; }
+    if(method=="IsA") { lua_pushcfunction(L,instanceIsA,"IsA"); return 1; }
+    if(method=="IsDescendantOf") { lua_pushcfunction(L,instanceIsDescendant,"IsDescendantOf"); return 1; }
+    if(method=="GetService" && h->id==h->world->root()) { lua_pushcfunction(L,instanceService,"GetService"); return 1; }
+    auto p=h->world->getProperty(h->id,method);
     if(p) {
         if(auto s=std::get_if<std::string>(&*p)) { lua_pushlstring(L,s->data(),s->size()); return 1; }
         if(auto v=std::get_if<bool>(&*p)) { lua_pushboolean(L,*v); return 1; }
@@ -102,6 +169,7 @@ int instanceRoot(lua_State* L) {
 int instanceChild(lua_State* L) {
     auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
     size_t length = 0;
+    if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"child name must be a string");
     const char* name = luaL_checklstring(L, 2, &length);
     if (!h->world->get(h->id)) luaL_error(L, "destroyed instance");
     auto id = h->world->findFirstChild(h->id, std::string_view(name, length));
