@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c native coroutine lifecycle bookkeeping, v0.4.9-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.4.10-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -32,4 +32,6 @@ RunService.Heartbeat exposes the same read-only connection facade as EngineEvent
 
 TaskQueue is a bounded native logical-tick queue with monotonic IDs, deterministic ready ordering, cancellation and shutdown. Zero delay means next tick. EngineClock owns a native queue and returns ready IDs in its advance report, ordered by simulated tick then ID. Dropped catch-up time does not advance tasks. IDs are clock-local, not job-owned; no callbacks or Luau task APIs yet.
 
-CoroutineLifecycle tracks bounded host-local ready, running and suspended IDs, permits one running entry, rejects cancellation during execution, and retires completed IDs without reuse. This is bookkeeping only; VM thread ownership, shared interrupt budgets and task dispatch integration remain pending.
+CoroutineLifecycle tracks bounded host-local ready, running and suspended IDs, permits one running entry, rejects cancellation during execution, and retires completed IDs without reuse. This is bookkeeping only; VM thread ownership and task dispatch integration remain pending.
+
+VM-wide callback userdata shares the interrupt budget across Luau coroutine threads. A caught budget exhaustion still retires the session at the host execution boundary. This is not a wall-clock watchdog or a production security boundary.
