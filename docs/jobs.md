@@ -12,3 +12,6 @@ Scheduler cancel(id) removes all queued tasks for that job, preserving other tas
 
 ## Phase 1.6
 Status snapshots report retained job states, cumulative execution/error counts, largest observed single-VM peak (not total or current memory), queue counters and monotonic elapsed time since Diagnostics construction. Dispatched includes skipped tasks. Cancelled includes discarded shutdown tasks. Metrics are process-local and single-threaded; status-demo is not a remote status endpoint. No script text is logged. Per-event lifecycle logging remains future work.
+
+## Phase 1.7 acceptance gate
+Integration test exercises 32 cycles of eight persistent jobs (256 VM lifecycles), 608 dispatched tasks, capacity rejection, isolated globals, failure retirement, skipped tasks, cleanup and cumulative metrics. Windows/Linux CI must pass before Phase 2. This is bounded functional stress testing, not production load or security certification.
