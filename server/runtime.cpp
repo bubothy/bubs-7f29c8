@@ -1,4 +1,5 @@
 #include "runtime.h"
+#include "script_signal.h"
 #include "datamodel.h"
 #include <memory>
 #include <cstdlib>
@@ -293,6 +294,10 @@ struct RuntimeSession::Impl {
         auto* L = state.get();
         luaL_openlibs(L);
         registerValues(L);
+        const auto signalCode = Luau::compile(scriptSignalSource);
+        if (luau_load(L, "=engine-signal", signalCode.data(), signalCode.size(), 0) != 0 ||
+            lua_pcall(L, 0, 1, 0) != 0) { state.reset(); return; }
+        lua_setglobal(L, "Signal");
         if (world) {
             lua_pushlightuserdata(L, world);
             lua_pushcclosure(L, worldSize, "worldSize", 1);
