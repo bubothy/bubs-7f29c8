@@ -136,7 +136,7 @@ public:
     }
     std::optional<Id> getService(std::string_view name) {
         if(name!="Workspace" && name!="Players" && name!="Lighting" &&
-           name!="ReplicatedStorage" && name!="ServerStorage") return {};
+           name!="ReplicatedStorage" && name!="ServerStorage" && name!="RunService" && name!="ServerScriptService" && name!="StarterGui" && name!="StarterPlayer") return {};
         for(const auto& [id,n]:nodes_)
             if(n.kind==Kind::service && n.name==name) return id;
         if(nodes_.size()>=capacity_ || next_==std::numeric_limits<Id>::max()) return {};
