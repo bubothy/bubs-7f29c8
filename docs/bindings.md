@@ -7,3 +7,6 @@ Experimental worldRoot(), instanceChild(handle, name), and instanceAlive(handle)
 
 ## Phase 3.3
 World-backed sessions expose game (root) and workspace (native Workspace singleton, initialized at VM creation if capacity permits). Workspace consumes one registry slot; a root-only world has nil workspace. Standalone sessions expose neither global. Handle equality compares world and ID, including stale identities; it does not imply liveness. Globals are ordinary script bindings, not immutable names. No service methods or property access yet. Trusted scripts only.
+
+## Phase 3.4
+Instance.new(className, optionalParent) creates Folder, Model or Part with the class name as its initial name. Omitted or nil parent means the DataModel root, unlike Roblox detached instances. Invalid classes, parents and exhausted capacity raise script errors. Handles are allocated before native mutation. The constructor table is read-only and only present in world-backed sessions. Native registry capacity bounds object count, not total process memory. Trusted scripts only.
