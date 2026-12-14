@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.4.25-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.0-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -55,3 +55,6 @@ Scheduler prototype: at most eight ready callbacks per fixed tick, ordered by du
 Host clock resumes now capture a coroutine generation and reject missing or replaced suspended threads. Pending resumes still occupy queue capacity until cancellation or dispatch.
 
 Host player lifecycle: JobManager::addPlayer and removePlayer dispatch connect-only PlayerAdded after insertion and PlayerRemoving before deletion. Direct DataModel mutations bypass events. Callback failure retires the job. Events are synchronous and trusted-host only.
+
+### Phase 5: physics dependency foundation
+Pinned Jolt Physics 5.3.0 and added a native shape creation/volume smoke test. This is dependency verification only: runtime simulation, body synchronization, collisions and raycasts are not yet connected. Existing trusted-script limitations remain.
