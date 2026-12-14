@@ -9,3 +9,6 @@ The scheduler borrows a JobManager that must outlive it. It owns a bounded FIFO 
 
 ## Phase 1.5
 Scheduler cancel(id) removes all queued tasks for that job, preserving other tasks' FIFO order. Shutdown discards pending work, closes admission, closes running VMs, and marks unstarted jobs stopped. Terminal records remain available for inspection/removal. Repeated shutdown returns the original cleanup outcome. Call scheduler shutdown between dispatches; it does not interrupt executing code or handle OS signals. Direct manager shutdown also prevents scheduler dispatch/admission; call scheduler shutdown to discard its remaining queue.
+
+## Phase 1.6
+Status snapshots report retained job states, cumulative execution/error counts, largest observed single-VM peak (not total or current memory), queue counters and monotonic elapsed time since Diagnostics construction. Dispatched includes skipped tasks. Cancelled includes discarded shutdown tasks. Metrics are process-local and single-threaded; status-demo is not a remote status endpoint. No script text is logged. Per-event lifecycle logging remains future work.
