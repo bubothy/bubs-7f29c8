@@ -3,3 +3,6 @@ Single-threaded in-memory manager with bounded record capacity and monotonic pro
 
 ## Phase 1.3
 Running jobs own independent persistent RuntimeSession instances. Globals persist between trusted calls within a job; each call resets its interrupt budget. Errors retire the job and close its VM. Finish closes the VM and checks allocator cleanup. Still single-threaded, trusted-only, and not process isolation.
+
+## Phase 1.4
+The scheduler borrows a JobManager that must outlive it. It owns a bounded FIFO queue of trusted source strings (maximum 4096 bytes each, no embedded NUL). Dispatch executes one task synchronously. Tasks for retired jobs return an empty result and do not block later tasks. No parallelism, preemption, timers, or external submission is supported.
