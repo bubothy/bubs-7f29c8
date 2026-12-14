@@ -5,6 +5,7 @@
 #include <optional>
 #include <limits>
 #include "runtime.h"
+#include "datamodel.h"
 namespace rcc {
 enum class JobState { created, running, stopped, failed };
 class JobManager {
@@ -27,7 +28,7 @@ public:
         }
         return s;
     }
-    explicit JobManager(std::size_t capacity) : capacity_(capacity) {}
+    explicit JobManager(std::size_t capacity, std::size_t worldCapacity=1024) : capacity_(capacity), worldCapacity_(worldCapacity) {}
     std::optional<Id> create() {
         if (closed_ || jobs_.size() >= capacity_ || next_ == std::numeric_limits<Id>::max()) return {};
         const auto id = next_;
@@ -43,9 +44,17 @@ public:
     bool start(Id id) {
         auto it = jobs_.find(id);
         if (closed_ || it == jobs_.end() || it->second.state != JobState::created) return false;
-        it->second.vm = std::make_unique<RuntimeSession>();
+        auto world = std::make_unique<DataModel>(worldCapacity_);
+        auto vm = std::make_unique<RuntimeSession>();
+        it->second.world = std::move(world);
+        it->second.vm = std::move(vm);
         it->second.state = JobState::running;
         return true;
+    }
+    DataModel* world(Id id) {
+        auto it=jobs_.find(id);
+        if(it==jobs_.end() || it->second.state!=JobState::running) return nullptr;
+        return it->second.world.get();
     }
     std::optional<ExecutionResult> execute(Id id, const char* source) {
         auto it = jobs_.find(id);
@@ -64,6 +73,7 @@ public:
         if (it == jobs_.end() || it->second.state != JobState::running) return false;
         const bool clean = it->second.vm->close();
         it->second.vm.reset();
+        it->second.world.reset();
         it->second.state = success && clean ? JobState::stopped : JobState::failed;
         return clean;
     }
@@ -87,9 +97,10 @@ public:
     bool closed() const { return closed_; }
     std::size_t size() const { return jobs_.size(); }
 private:
-    struct Record { JobState state = JobState::created; std::unique_ptr<RuntimeSession> vm; };
+    struct Record { JobState state = JobState::created; std::unique_ptr<RuntimeSession> vm; std::unique_ptr<DataModel> world; };
     Stats totals_;
     std::size_t capacity_;
+    std::size_t worldCapacity_;
     bool closed_ = false;
     bool shutdownOk_ = true;
     Id next_ = 1;
