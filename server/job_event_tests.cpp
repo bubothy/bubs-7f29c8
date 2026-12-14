@@ -16,4 +16,5 @@ int main() {
     auto stats=jobs.stats();
     if(stats.executions!=8 || stats.errors!=1) return 9;
     return jobs.shutdown() && !jobs.emit(*b,1) ? 0 : 10;
+    return 0;
 }

@@ -22,6 +22,14 @@ int rcc_binding_method_tests();
 int rcc_value_tests();
 int rcc_bridge_integration_tests();
 int rcc_engine_service_tests();
+int rcc_signal_tests();
+int rcc_script_signal_tests();
+int rcc_native_event_tests();
+int rcc_job_event_tests();
+int rcc_engine_clock_tests();
+int rcc_run_service_tests();
+int rcc_task_queue_tests();
+int rcc_clock_task_tests();
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     const std::string_view name = argv[1];
@@ -47,6 +55,14 @@ int main(int argc, char** argv) {
     if (name == "value_tests") return rcc_value_tests();
     if (name == "bridge_integration_tests") return rcc_bridge_integration_tests();
     if (name == "engine_service_tests") return rcc_engine_service_tests();
+    if (name == "signal_tests") return rcc_signal_tests();
+    if (name == "script_signal_tests") return rcc_script_signal_tests();
+    if (name == "native_event_tests") return rcc_native_event_tests();
+    if (name == "job_event_tests") return rcc_job_event_tests();
+    if (name == "engine_clock_tests") return rcc_engine_clock_tests();
+    if (name == "run_service_tests") return rcc_run_service_tests();
+    if (name == "task_queue_tests") return rcc_task_queue_tests();
+    if (name == "clock_task_tests") return rcc_clock_task_tests();
     std::cerr << "Unknown test\n";
     return 2;
 }

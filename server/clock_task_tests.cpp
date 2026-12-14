@@ -18,4 +18,5 @@ int main(){
     if(!r||r->ready!=std::vector<rcc::TaskQueue::Id>{*d}) return 7;
     jobs.shutdown();
     return clock.schedule(1)||clock.advance(1)?8:0;
+    return 0;
 }

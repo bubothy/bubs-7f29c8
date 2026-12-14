@@ -27,4 +27,5 @@ assert(rs.Heartbeat~=nil))");
     y=jobs.execute(*b,"return n");
     if(!report||report->delivered!=2||!x||x->number!=1||!y||y->number!=20) return 5;
     return jobs.shutdown()?0:6;
+    return 0;
 }

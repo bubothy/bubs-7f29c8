@@ -21,4 +21,5 @@ int main(){
     try{errors.emit(1);return 4;}catch(const std::runtime_error&){}
     if(!bad||!errors.disconnect(*bad)||!errors.emit(1)) return 5;
     return 0;
+    return 0;
 }
