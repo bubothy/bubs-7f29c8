@@ -52,6 +52,39 @@ int instanceNew(lua_State* L) {
     handle->id = *id;
     return 1;
 }
+int instanceIndex(lua_State* L) {
+    auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
+    size_t len=0;
+    if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"property key must be a string");
+    const char* key=luaL_checklstring(L,2,&len);
+    auto p=h->world->getProperty(h->id,std::string_view(key,len));
+    if(p) {
+        if(auto s=std::get_if<std::string>(&*p)) { lua_pushlstring(L,s->data(),s->size()); return 1; }
+        if(auto v=std::get_if<bool>(&*p)) { lua_pushboolean(L,*v); return 1; }
+        if(auto v=std::get_if<double>(&*p)) { lua_pushnumber(L,*v); return 1; }
+    }
+    luaL_error(L,"unsupported property or destroyed instance");
+    return 0;
+}
+int instanceNewIndex(lua_State* L) {
+    auto* h=static_cast<InstanceHandle*>(luaL_checkudata(L,1,"rcc.Instance"));
+    size_t len=0;
+    if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"property key must be a string");
+    const char* key=luaL_checklstring(L,2,&len);
+    bool ok=false;
+    {
+        DataModel::Property value;
+        switch(lua_type(L,3)) {
+            case LUA_TSTRING: { size_t n=0; const char* s=lua_tolstring(L,3,&n); if(n>128) break; value=std::string(s,n); ok=true; break; }
+            case LUA_TBOOLEAN: value=bool(lua_toboolean(L,3)); ok=true; break;
+            case LUA_TNUMBER: value=lua_tonumber(L,3); ok=true; break;
+            default: break;
+        }
+        if(ok) ok=h->world->setProperty(h->id,std::string_view(key,len),value);
+    }
+    if(!ok) luaL_error(L,"property assignment rejected");
+    return 0;
+}
 int instanceEqual(lua_State* L) {
     auto* a = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
     auto* b = static_cast<InstanceHandle*>(luaL_checkudata(L, 2, "rcc.Instance"));
@@ -140,6 +173,10 @@ struct RuntimeSession::Impl {
             lua_setfield(L, -2, "__metatable");
             lua_pushcfunction(L, instanceEqual, "instanceEqual");
             lua_setfield(L, -2, "__eq");
+            lua_pushcfunction(L, instanceIndex, "instanceIndex");
+            lua_setfield(L, -2, "__index");
+            lua_pushcfunction(L, instanceNewIndex, "instanceNewIndex");
+            lua_setfield(L, -2, "__newindex");
             lua_setreadonly(L, -1, true);
             lua_pop(L, 1);
             lua_pushlightuserdata(L, world);

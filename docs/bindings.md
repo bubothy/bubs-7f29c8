@@ -10,3 +10,6 @@ World-backed sessions expose game (root) and workspace (native Workspace singlet
 
 ## Phase 3.4
 Instance.new(className, optionalParent) creates Folder, Model or Part with the class name as its initial name. Omitted or nil parent means the DataModel root, unlike Roblox detached instances. Invalid classes, parents and exhausted capacity raise script errors. Handles are allocated before native mutation. The constructor table is read-only and only present in world-backed sessions. Native registry capacity bounds object count, not total process memory. Trusted scripts only.
+
+## Phase 3.5
+Dot notation reads Name, Anchored, CanCollide, Transparency and Reflectance where supported by the native schema. Assignments use strict string, boolean or numeric types and native validation. Protected instances cannot be modified. Unknown properties, stale handles and unsupported vector/color reads raise errors. Parent, methods and vector/color bindings are deferred. Properties remain metadata only; trusted scripts only.
