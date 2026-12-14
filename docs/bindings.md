@@ -4,3 +4,6 @@ Phase 3.1 exposes a temporary read-only worldSize() function to job VMs, returni
 
 ## Phase 3.2
 Experimental worldRoot(), instanceChild(handle, name), and instanceAlive(handle) expose read-only full userdata. Handles store a world pointer and monotonic ID, not a record pointer. Destroyed handles cannot traverse children; missing children return nil. Metatables are protected and read-only. No identity equality, property access or mutation yet. The world must outlive its VM. Trusted scripts only.
+
+## Phase 3.3
+World-backed sessions expose game (root) and workspace (native Workspace singleton, initialized at VM creation if capacity permits). Workspace consumes one registry slot; a root-only world has nil workspace. Standalone sessions expose neither global. Handle equality compares world and ID, including stale identities; it does not imply liveness. Globals are ordinary script bindings, not immutable names. No service methods or property access yet. Trusted scripts only.

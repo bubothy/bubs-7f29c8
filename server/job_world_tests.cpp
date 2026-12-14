@@ -17,7 +17,7 @@ int main(){
     if(!jobs.finish(*a,true)||jobs.world(*a)||!jobs.remove(*a)) return 8;
     auto error=jobs.execute(*b,"error('test')");
     if(!error||error->status==0||jobs.world(*b)) return 9;
-    if(!jobs.start(*c)||!jobs.world(*c)||jobs.world(*c)->size()!=1) return 10;
+    if(!jobs.start(*c)||!jobs.world(*c)||jobs.world(*c)->size()!=2) return 10;
     if(!jobs.shutdown()||jobs.world(*c)||!jobs.shutdown()) return 11;
     return 0;
 }
