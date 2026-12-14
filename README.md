@@ -1,2 +1,12 @@
 # RCCSERVICE-2026
-Independent modern game server runtime
+Independent fan-made game runtime, not affiliated with Roblox Corporation.
+## Status
+Phase 0 bootstrap, v0.0.1-alpha. No game hosting or client compatibility yet.
+## Build
+Requires CMake 3.25+ and a C++23 compiler.
+```sh
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+See [architecture](docs/architecture.md). GitHub Actions builds Windows and Linux.
