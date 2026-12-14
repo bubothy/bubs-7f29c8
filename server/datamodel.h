@@ -13,7 +13,7 @@ namespace rcc {
 class DataModel {
 public:
     using Id=std::uint64_t;
-    enum class Kind { root, folder, model, part };
+    enum class Kind { root, folder, model, part, service };
     struct Vector3 { double x,y,z; bool operator==(const Vector3&) const = default; };
     struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
     using Property=std::variant<std::string,bool,double,Vector3,Color3>;
@@ -77,7 +77,7 @@ public:
     }
     bool setParent(Id id, Id parent) {
         auto it=nodes_.find(id);
-        if (id==root() || id==parent || it==nodes_.end() || !nodes_.contains(parent) ||
+        if (id==root() || id==parent || it==nodes_.end() || it->second.kind==Kind::service || !nodes_.contains(parent) ||
             isDescendantOf(parent,id)) return false;
         it->second.parent=parent;
         return true;
@@ -100,7 +100,7 @@ public:
     }
     bool setProperty(Id id,std::string_view key,const Property& value) {
         auto it=nodes_.find(id);
-        if(it==nodes_.end() || id==root()) return false;
+        if(it==nodes_.end() || id==root() || it->second.kind==Kind::service) return false;
         auto& n=it->second;
         if(key=="Name") {
             auto s=std::get_if<std::string>(&value);
@@ -134,8 +134,19 @@ public:
         }
         return false;
     }
+    std::optional<Id> getService(std::string_view name) {
+        if(name!="Workspace" && name!="Players" && name!="Lighting" &&
+           name!="ReplicatedStorage" && name!="ServerStorage") return {};
+        for(const auto& [id,n]:nodes_)
+            if(n.kind==Kind::service && n.name==name) return id;
+        if(nodes_.size()>=capacity_ || next_==std::numeric_limits<Id>::max()) return {};
+        const auto id=next_;
+        nodes_.emplace(id,Instance{id,Kind::service,std::string(name),root()});
+        ++next_;
+        return id;
+    }
     bool destroy(Id id) {
-        if (id==root() || !nodes_.contains(id)) return false;
+        if (id==root() || !nodes_.contains(id) || nodes_.at(id).kind==Kind::service) return false;
         const auto subtree=descendants(id);
         for (auto child:subtree) nodes_.erase(child);
         nodes_.erase(id);
