@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.4.11-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.4.12-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -36,4 +36,6 @@ CoroutineLifecycle tracks bounded host-local ready, running and suspended IDs, p
 
 VM-wide callback userdata shares the interrupt budget across Luau coroutine threads. A caught budget exhaustion still retires the session at the host execution boundary. This is not a wall-clock watchdog or a production security boundary.
 
-Host coroutine prototype: one registry-rooted coroutine per VM, explicit resume without arguments, numeric yield/return results, shared execution budget and cleanup on close. Trusted host use only; not yet connected to the task queue.
+Host coroutine prototype: up to 32 registry-rooted coroutines per VM, explicit resume without arguments, numeric yield/return results, shared execution budget and cleanup on close. Trusted host use only; not yet connected to the task queue.
+
+Host-selected coroutine IDs support interleaved explicit resumes; ID zero preserves the legacy API. Completed IDs may be reused by the trusted host. No automatic dispatch or script-facing task library yet.

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <memory>
 #include <string_view>
@@ -28,6 +29,8 @@ public:
     ExecutionResult emit(double value);
     // One host-owned coroutine per session; explicit resume, no arguments.
     ExecutionResult resumeCoroutine(const char* source = nullptr);
+    // IDs 1..UINT64_MAX are host-selected; zero is reserved for the legacy API.
+    ExecutionResult resumeCoroutineById(std::uint64_t id, const char* source = nullptr);
     bool close();
 private:
     struct Impl;
