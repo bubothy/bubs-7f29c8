@@ -14,6 +14,14 @@ int rcc_service_tests();
 int rcc_job_world_tests();
 int rcc_world_integration_tests();
 int rcc_binding_tests();
+int rcc_handle_tests();
+int rcc_globals_tests();
+int rcc_creation_tests();
+int rcc_binding_property_tests();
+int rcc_binding_method_tests();
+int rcc_value_tests();
+int rcc_bridge_integration_tests();
+int rcc_engine_service_tests();
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     const std::string_view name = argv[1];
@@ -31,6 +39,14 @@ int main(int argc, char** argv) {
     if (name == "job_world_tests") return rcc_job_world_tests();
     if (name == "world_integration_tests") return rcc_world_integration_tests();
     if (name == "binding_tests") return rcc_binding_tests();
+    if (name == "handle_tests") return rcc_handle_tests();
+    if (name == "globals_tests") return rcc_globals_tests();
+    if (name == "creation_tests") return rcc_creation_tests();
+    if (name == "binding_property_tests") return rcc_binding_property_tests();
+    if (name == "binding_method_tests") return rcc_binding_method_tests();
+    if (name == "value_tests") return rcc_value_tests();
+    if (name == "bridge_integration_tests") return rcc_bridge_integration_tests();
+    if (name == "engine_service_tests") return rcc_engine_service_tests();
     std::cerr << "Unknown test\n";
     return 2;
 }

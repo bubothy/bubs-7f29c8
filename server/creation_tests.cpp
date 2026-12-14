@@ -12,4 +12,5 @@ int main() {
     auto standalone=rcc::executeTrusted("return Instance==nil and 1 or 0");
     if(standalone.status||standalone.number!=1) return 5;
     return jobs.shutdown()?0:6;
+    return 0;
 }

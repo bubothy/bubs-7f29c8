@@ -20,4 +20,5 @@ int main() {
     x=tiny.execute(*t,"return instanceAlive(game) and workspace==nil and 1 or 0");
     if(!x||x->status||x->number!=1) return 8;
     return jobs.shutdown()&&tiny.shutdown()?0:9;
+    return 0;
 }

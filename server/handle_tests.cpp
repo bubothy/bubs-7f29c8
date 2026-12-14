@@ -18,4 +18,5 @@ int main() {
     x=jobs.execute(*b,"return instanceAlive({})");
     if(!x||x->category!="runtime_error") return 8;
     return jobs.shutdown()?0:9;
+    return 0;
 }

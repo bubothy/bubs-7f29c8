@@ -15,4 +15,5 @@ int main(){
     x=jobs.execute(*a,"local ok=pcall(function() return p.Name end); return not ok and 1 or 0");
     if(!x||x->status||x->number!=1) return 7;
     return jobs.shutdown()?0:8;
+    return 0;
 }
