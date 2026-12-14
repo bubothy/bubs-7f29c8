@@ -325,8 +325,9 @@ struct RuntimeSession::Impl {
     std::unique_ptr<lua_State, decltype(&lua_close)> state{nullptr, lua_close};
     int nativeFire = -1;
     int taskAdvance = -1;
-    struct Thread { int ref=-1; lua_State* state=nullptr; };
+    struct Thread { int ref=-1; lua_State* state=nullptr; std::uint64_t generation=0; };
     std::map<std::uint64_t, Thread> threads;
+    std::uint64_t nextGeneration=1;
     bool valid = false;
     bool closed = false;
     bool failed = false;
@@ -499,7 +500,11 @@ ExecutionResult RuntimeSession::resumeCoroutineById(std::uint64_t id,const char*
     auto it=p.threads.find(id);
     if(bool(source)==(it!=p.threads.end())) { result.category="invalid_coroutine_state"; return result; }
     if(source && p.threads.size()>=32) { result.category="coroutine_capacity"; return result; }
-    if(source) it=p.threads.try_emplace(id).first;
+    if(source) {
+        if(p.nextGeneration==0) { result.category="coroutine_capacity"; return result; }
+        it=p.threads.try_emplace(id).first;
+        it->second.generation=p.nextGeneration++;
+    }
     auto& thread=it->second;
     auto* L=p.state.get();
     p.budget=Budget{p.config.interrupts,false};
@@ -544,6 +549,13 @@ ExecutionResult RuntimeSession::resumeCoroutineById(std::uint64_t id,const char*
     result.accountingOk=p.memory.peak<=p.memory.limit && p.memory.used<=p.memory.peak;
     if((status!=0 && status!=LUA_YIELD)||!result.accountingOk) p.failed=true;
     return result;
+}
+std::optional<std::uint64_t> RuntimeSession::coroutineGeneration(std::uint64_t id) const {
+    const auto& p=*impl_;
+    if(p.closed || p.failed || !p.state) return {};
+    auto it=p.threads.find(id);
+    if(it==p.threads.end()) return {};
+    return it->second.generation;
 }
 ExecutionResult executeTrusted(const char* source, Config config) {
     RuntimeSession session(config);
