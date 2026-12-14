@@ -1,4 +1,5 @@
 #include <iostream>
+#include "job_manager.h"
 #include <string_view>
 #include <memory>
 #include <cstdlib>
@@ -112,7 +113,7 @@ bool check(const char* source, std::string_view expectedCategory, double expecte
 }
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "RCCService 0.0.7-alpha\n";
+        std::cout << "RCCService 0.1.0-alpha\n";
         return 0;
     }
     if (argc >= 2 && std::string_view(argv[1]) == "--check-config") {
@@ -123,6 +124,14 @@ int main(int argc, char** argv) {
         }
         std::cout << "memory_bytes=" << config.memoryBytes << " interrupt_budget=" << config.interrupts << '\n';
         return check("return 42", "ok", 42, config) ? 0 : 1;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--job-demo") {
+        rcc::JobManager jobs(1);
+        auto id = jobs.create();
+        if (!id || !jobs.start(*id)) return 1;
+        const bool ok = check("return 42", "ok", 42);
+        if (!jobs.finish(*id, ok) || !jobs.remove(*id)) return 1;
+        return ok ? 0 : 1;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--self-test") {
         bool ok = true;
@@ -135,6 +144,6 @@ int main(int argc, char** argv) {
         std::cout << (ok ? "Luau smoke tests passed\n" : "Luau smoke tests failed\n");
         return ok ? 0 : 1;
     }
-    std::cerr << "Usage: rccservice --version | --self-test | --check-config [--memory-mib N] [--interrupt-budget N]\n";
+    std::cerr << "Usage: rccservice --version | --job-demo | --self-test | --check-config [--memory-mib N] [--interrupt-budget N]\n";
     return 2;
 }
