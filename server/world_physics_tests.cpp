@@ -1,0 +1,21 @@
+#include "world_physics.h"
+int main(){
+    rcc::PhysicsLibrary lib;
+    rcc::DataModel model(32);
+    auto w=model.getService("Workspace");
+    if(!w) return 1;
+    auto floor=model.create(rcc::DataModel::Kind::part,"Floor",*w);
+    auto box=model.create(rcc::DataModel::Kind::part,"Box",*w);
+    if(!floor||!box) return 2;
+    using V=rcc::DataModel::Vector3;
+    if(!model.setProperty(*floor,"Anchored",true)||!model.setProperty(*floor,"Size",V{40,2,40})||
+       !model.setProperty(*floor,"Position",V{0,-1,0})||!model.setProperty(*box,"Size",V{1,1,1})||
+       !model.setProperty(*box,"Position",V{0,5,0})) return 3;
+    rcc::WorldPhysics bridge(lib,model);
+    for(int i=0;i<180;++i) if(!bridge.step()) return 4;
+    if(std::abs(model.get(*box)->part.position.y-0.5)>0.15) return 5;
+    if(!model.destroy(*floor)||!model.setProperty(*w,"Gravity",0.0)||!bridge.step()) return 6;
+    if(!model.setProperty(*box,"Position",V{0,10,0})||!bridge.step()) return 7;
+    if(std::abs(model.get(*box)->part.position.y-10)>0.01) return 8;
+    return 0;
+}

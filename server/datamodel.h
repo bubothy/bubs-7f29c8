@@ -88,6 +88,7 @@ public:
         if(it==nodes_.end()) return {};
         const auto& n=it->second;
         if(key=="Name") return Property{n.name};
+        if(key=="Gravity" && n.kind==Kind::service && n.name=="Workspace") return Property{gravity_};
         if(key=="UserId" && n.kind==Kind::player) return Property{static_cast<double>(n.userId)};
         if(n.kind!=Kind::part) return {};
         const auto& p=n.part;
@@ -102,7 +103,13 @@ public:
     }
     bool setProperty(Id id,std::string_view key,const Property& value) {
         auto it=nodes_.find(id);
-        if(it==nodes_.end() || id==root() || (it->second.kind==Kind::service || it->second.kind==Kind::player)) return false;
+        if(it==nodes_.end() || id==root()) return false;
+        if(it->second.kind==Kind::service && it->second.name=="Workspace" && key=="Gravity") {
+            auto v=std::get_if<double>(&value);
+            if(!v || !std::isfinite(*v) || std::abs(*v)>10000) return false;
+            gravity_=*v; return true;
+        }
+        if(it->second.kind==Kind::service || it->second.kind==Kind::player) return false;
         auto& n=it->second;
         if(key=="Name") {
             auto s=std::get_if<std::string>(&value);
@@ -181,6 +188,7 @@ public:
         return true;
     }
 private:
+    double gravity_=196.2;
     std::size_t capacity_;
     Id next_=2;
     std::map<Id,Instance> nodes_;

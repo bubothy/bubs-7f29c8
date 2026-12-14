@@ -8,6 +8,7 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <cmath>
+#include <algorithm>
 #include <optional>
 #include <vector>
 namespace rcc {
@@ -68,6 +69,15 @@ public:
         if(id.IsInvalid()) return {};
         bodies_.push_back(id);
         return id;
+    }
+    bool remove(JPH::BodyID id) {
+        auto it=std::find(bodies_.begin(),bodies_.end(),id);
+        if(it==bodies_.end()) return false;
+        auto& bi=system_.GetBodyInterface(); bi.RemoveBody(id); bi.DestroyBody(id); bodies_.erase(it); return true;
+    }
+    bool gravity(double g) {
+        if(!std::isfinite(g)||std::abs(g)>10000) return false;
+        system_.SetGravity(JPH::Vec3(0,static_cast<float>(-g),0)); return true;
     }
     bool step() { return system_.Update(1.0f/60.0f,1,&temp_,&jobs_)==JPH::EPhysicsUpdateError::None; }
     std::optional<JPH::RVec3> position(JPH::BodyID id) {
