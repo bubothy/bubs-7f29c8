@@ -11,4 +11,5 @@ int main() {
     auto e = executeTrusted("return 1", Config{0, 10});
     if (e.category != "invalid_config") return 4;
     return 0;
+    return 0;
 }

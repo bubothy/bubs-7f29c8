@@ -33,4 +33,5 @@ int main() {
     if (j.executions!=576 || j.errors!=32 || s.accepted!=608 ||
         s.dispatched!=608 || s.skipped!=32 || s.rejected!=32) return 10;
     return q.shutdown() && q.shutdown() ? 0 : 11;
+    return 0;
 }

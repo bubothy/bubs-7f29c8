@@ -19,4 +19,5 @@ int main() {
         !z || !z->result || z->result->number!=9 || q.dispatch()) return 6;
     if (!jobs.finish(*b,true) || !jobs.remove(*a) || !jobs.remove(*b)) return 7;
     return 0;
+    return 0;
 }

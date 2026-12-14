@@ -16,4 +16,5 @@ int main() {
     std::ostringstream out; diag.write(out,jobs,q);
     if (out.str().find("closed=1 created=0 running=0 stopped=1 failed=1")==std::string::npos) return 6;
     return 0;
+    return 0;
 }

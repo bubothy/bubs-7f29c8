@@ -14,4 +14,5 @@ int main() {
     if (jobs.state(*a)!=JobState::stopped || jobs.state(*b)!=JobState::stopped || jobs.state(*c)!=JobState::stopped) return 7;
     if (!q.shutdown() || !jobs.shutdown() || !jobs.remove(*a) || !jobs.remove(*b) || !jobs.remove(*c) || jobs.size()!=0) return 8;
     return 0;
+    return 0;
 }
