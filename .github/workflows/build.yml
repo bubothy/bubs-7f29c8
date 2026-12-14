@@ -14,3 +14,23 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package tested executable
+        shell: bash
+        run: |
+          cmake --install build --config Release --prefix stage
+          mkdir -p dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            archive="rccservice-windows-x64.zip"
+            cmake -E tar cf "dist/$archive" --format=zip stage
+          else
+            archive="rccservice-linux-x64.tar.gz"
+            cmake -E tar czf "dist/$archive" --format=gnutar stage
+          fi
+          (cd dist && cmake -E sha256sum "$archive" > "$archive.sha256")
+          cmake -E tar tf "dist/$archive"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rccservice-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
