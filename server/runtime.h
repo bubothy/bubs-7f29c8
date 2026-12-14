@@ -26,6 +26,8 @@ public:
     RuntimeSession& operator=(const RuntimeSession&) = delete;
     ExecutionResult execute(const char* source);
     ExecutionResult emit(double value);
+    // One host-owned coroutine per session; explicit resume, no arguments.
+    ExecutionResult resumeCoroutine(const char* source = nullptr);
     bool close();
 private:
     struct Impl;

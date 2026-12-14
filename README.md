@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.4.10-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.4.11-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -35,3 +35,5 @@ TaskQueue is a bounded native logical-tick queue with monotonic IDs, determinist
 CoroutineLifecycle tracks bounded host-local ready, running and suspended IDs, permits one running entry, rejects cancellation during execution, and retires completed IDs without reuse. This is bookkeeping only; VM thread ownership and task dispatch integration remain pending.
 
 VM-wide callback userdata shares the interrupt budget across Luau coroutine threads. A caught budget exhaustion still retires the session at the host execution boundary. This is not a wall-clock watchdog or a production security boundary.
+
+Host coroutine prototype: one registry-rooted coroutine per VM, explicit resume without arguments, numeric yield/return results, shared execution budget and cleanup on close. Trusted host use only; not yet connected to the task queue.
