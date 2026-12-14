@@ -16,4 +16,5 @@ int main() {
     auto standalone=rcc::executeTrusted("return worldSize == nil and 1 or 0");
     if(standalone.status||standalone.number!=1) return 6;
     return jobs.shutdown()?0:7;
+    return 0;
 }

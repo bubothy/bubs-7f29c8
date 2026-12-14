@@ -17,4 +17,5 @@ int main() {
     if (!p || p->parent!=*model || p->name!="Wall" || p->kind!=D::Kind::part) return 6;
     if (other.size()!=1 || other.get(*part) || other.create(D::Kind::folder,"extra",1)) return 7;
     return 0;
+    return 0;
 }

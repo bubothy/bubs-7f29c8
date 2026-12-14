@@ -20,4 +20,5 @@ int main(){
     if(!jobs.start(*c)||!jobs.world(*c)||jobs.world(*c)->size()!=2) return 10;
     if(!jobs.shutdown()||jobs.world(*c)||!jobs.shutdown()) return 11;
     return 0;
+    return 0;
 }

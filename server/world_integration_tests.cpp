@@ -32,4 +32,5 @@ int main(){
     auto stats=jobs.stats();
     if(stats.executions!=64||stats.errors!=32||!jobs.shutdown()||!jobs.shutdown()||jobs.create()) return 13;
     return 0;
+    return 0;
 }
