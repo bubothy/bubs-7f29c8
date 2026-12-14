@@ -11,3 +11,6 @@ Destroy removes a non-root instance and its current descendants. The complete de
 
 ## Phase 2.4
 Native fixed-schema properties use a variant of string, bool, double, Vector3 and Color3. Name is readable on all instances and writable except root. Part-only defaults: position (0,0,0), size (4,1,2), color (0.64,0.64,0.64), anchored false, collision true, transparency and reflectance zero. Reject wrong types, unknown properties, nonfinite components, nonpositive sizes and color/opacity values outside [0,1]. These are independent engine defaults, not verified Roblox compatibility. Properties are stored metadata only; no physics, rendering, events or script binding yet.
+
+## Phase 2.5
+The native getService API lazily creates one protected root child per supported service name: Workspace, Players, Lighting, ReplicatedStorage and ServerStorage. Services consume normal instance capacity, cannot be created via create, renamed, reparented or destroyed. Ordinary instances with matching names do not impersonate services. Registry lookup is per DataModel. Services are structural placeholders only; no player management, lighting, replication or storage behavior or access enforcement yet.
