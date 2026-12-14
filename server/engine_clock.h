@@ -2,6 +2,7 @@
 #include "job_manager.h"
 #include "task_queue.h"
 #include <cmath>
+#include <map>
 #include <vector>
 #include <algorithm>
 namespace rcc {
@@ -10,14 +11,22 @@ class EngineClock {
 public:
     explicit EngineClock(JobManager& jobs): jobs_(jobs) {}
     std::optional<TaskQueue::Id> schedule(std::uint64_t delayTicks) { if(jobs_.closed()) return {}; return tasks_.schedule(delayTicks); }
-    bool cancel(TaskQueue::Id id) { return tasks_.cancel(id); }
+    bool cancel(TaskQueue::Id id) { if(!tasks_.cancel(id)) return false; resumes_.erase(id); return true; }
+    // Schedule one resume of an already suspended host coroutine.
+    std::optional<TaskQueue::Id> scheduleResume(JobManager::Id job, std::uint64_t coroutine, std::uint64_t delayTicks) {
+        if(!coroutine || jobs_.state(job)!=JobState::running) return {};
+        for(const auto& [id,target]:resumes_) if(target.job==job && target.coroutine==coroutine) return {};
+        auto id=schedule(delayTicks);
+        if(id) resumes_.emplace(*id,Resume{job,coroutine});
+        return id;
+    }
     bool attach(JobManager::Id id) {
         if (jobs_.state(id)!=JobState::running || std::find(ids_.begin(),ids_.end(),id)!=ids_.end()) return false;
         ids_.push_back(id);
         return true;
     }
     bool detach(JobManager::Id id) { return std::erase(ids_,id)!=0; }
-    struct Report { unsigned steps=0; std::size_t delivered=0, failed=0; double droppedSeconds=0; std::vector<TaskQueue::Id> ready; };
+    struct Report { unsigned steps=0; std::size_t delivered=0, failed=0; double droppedSeconds=0; std::vector<TaskQueue::Id> ready; std::size_t resumed=0, resumeRejected=0, resumeFailed=0; };
     std::optional<Report> advance(double seconds) {
         if (!std::isfinite(seconds)||seconds<0||seconds>60||jobs_.closed()) return {};
         Report report;
@@ -27,6 +36,16 @@ public:
             ++report.steps;
             auto ready=tasks_.advance();
             report.ready.insert(report.ready.end(),ready.begin(),ready.end());
+            for(auto id:ready) {
+                auto it=resumes_.find(id);
+                if(it==resumes_.end()) continue;
+                auto target=it->second;
+                resumes_.erase(it);
+                auto result=jobs_.resumeCoroutine(target.job,target.coroutine);
+                if(!result || result->category=="invalid_coroutine_state" || result->category=="coroutine_capacity") ++report.resumeRejected;
+                else if((result->status!=0 && result->category!="yielded") || !result->accountingOk) ++report.resumeFailed;
+                else ++report.resumed;
+            }
             for(auto it=ids_.begin();it!=ids_.end();) {
                 auto result=jobs_.emit(*it,step);
                 if(!result) { it=ids_.erase(it); continue; }
@@ -45,6 +64,8 @@ public:
 private:
     JobManager& jobs_;
     TaskQueue tasks_;
+    struct Resume { JobManager::Id job; std::uint64_t coroutine; };
+    std::map<TaskQueue::Id,Resume> resumes_;
     std::vector<JobManager::Id> ids_;
     double accumulator_=0;
 };

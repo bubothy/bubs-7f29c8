@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.4.13-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.4.14-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -41,3 +41,5 @@ Host coroutine prototype: up to 32 registry-rooted coroutines per VM, explicit r
 Host-selected coroutine IDs support interleaved explicit resumes; ID zero preserves the legacy API. Completed IDs may be reused by the trusted host. No automatic dispatch or script-facing task library yet.
 
 Job-managed host coroutine dispatch tracks execution metrics and retires jobs on runtime failure. Admission errors are nonfatal. Automatic scheduling and script-facing task APIs are not implemented yet.
+
+The host clock can schedule a one-shot resume of a suspended coroutine by job and coroutine ID. Due resumes precede Heartbeat. Hosts must not reuse coroutine IDs while a resume is pending; cancellation removes the queued resume, not the coroutine. Script-facing task APIs remain future work.
