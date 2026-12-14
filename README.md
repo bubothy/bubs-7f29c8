@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 3.6 experimental instance methods, v0.3.5-alpha. No game hosting or client compatibility yet.
+Phase 3.7 experimental spatial values, v0.3.6-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
