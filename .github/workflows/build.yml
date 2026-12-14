@@ -29,6 +29,30 @@ jobs:
         with:
           path: .ci-deps/luau-src
           key: luau-source-${{ runner.os }}-${{ hashFiles('cmake/LuauRevision.cmake') }}
+      - name: Identify build environment
+        id: toolchain
+        shell: bash
+        run: |
+          {
+            cmake --version
+            ninja --version
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              cl 2>&1 || true
+              echo "$VCToolsVersion"
+              echo "$WindowsSDKVersion"
+            else
+              c++ --version
+              ld --version
+            fi
+            echo "$ImageOS $ImageVersion"
+          } > toolchain.txt
+          echo "fingerprint=$(cmake -E sha256sum toolchain.txt | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Restore exact-input compiled build
+        id: build-cache
+        uses: actions/cache@v4
+        with:
+          path: build
+          key: rcc-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'server/**', '.github/workflows/build.yml') }}
       - name: Configure, build and test with retained diagnostics
         shell: bash
         env:
