@@ -9,3 +9,6 @@ Smoke tests emit key=value records with epoch milliseconds, test severity, outco
 
 ## Runtime configuration
 `rccservice --check-config --memory-mib 8 --interrupt-budget 200` validates settings and runs a trusted arithmetic probe with those limits. Defaults: 4 MiB and 100 interrupt callbacks. Accepted ranges: 2–64 MiB and 10–10000 callbacks. Unknown, duplicate, missing and malformed options are rejected. This is not a wall-clock limit or a production server configuration interface.
+
+## Integration gate
+CI exercises configuration bounds and malformed inputs, checks that VM allocations return to zero after close, and extracts each archive to execute its packaged binary before upload. Passing these checks establishes the experimental Phase 0.2 baseline only; untrusted code and multiplayer hosting remain unsupported.

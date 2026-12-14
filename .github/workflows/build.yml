@@ -28,6 +28,13 @@ jobs:
           fi
           (cd dist && cmake -E sha256sum "$archive" > "$archive.sha256")
           cmake -E tar tf "dist/$archive"
+          mkdir -p verify
+          (cd verify && cmake -E tar xf "../dist/$archive")
+          exe="verify/stage/bin/rccservice"
+          if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
+          "$exe" --version
+          "$exe" --self-test
+          "$exe" --check-config --memory-mib 2 --interrupt-budget 10
       - uses: actions/upload-artifact@v4
         with:
           name: rccservice-${{ matrix.os }}
