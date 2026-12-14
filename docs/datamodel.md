@@ -17,3 +17,6 @@ The native getService API lazily creates one protected root child per supported 
 
 ## Phase 2.6
 Each running job owns a separate native DataModel alongside its VM. JobManager accepts an optional world capacity (default 1024 instances, including root). World IDs are local to each model, not globally unique. The native world(id) accessor returns a borrowed pointer valid only while the job remains running; callers must not retain it across finish, execution failure, shutdown or manager destruction. Worlds are released on those transitions. This is single-threaded logical separation, not OS security isolation. Luau cannot access the world yet.
+
+## Phase 2.7
+The phase2_integration regression test exercises 32 repeated two-job lifecycles (64 worlds), service identity and protection, typed properties and invalid values, hierarchy changes, subtree deletion, world separation, successful and failing trusted scripts, cleanup and shutdown. Native world operations and Luau execution remain separate; this test does not establish script bindings, physics, networking or security isolation.
