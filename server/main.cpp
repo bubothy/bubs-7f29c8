@@ -2,6 +2,7 @@
 #include "job_manager.h"
 #include "scheduler.h"
 #include "diagnostics.h"
+#include "datamodel.h"
 #include <string_view>
 #include <cstddef>
 #include <chrono>
@@ -52,7 +53,7 @@ bool check(const char* source, std::string_view expectedCategory, double expecte
 }
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "RCCService 0.1.6-alpha\n";
+        std::cout << "RCCService 0.2.0-alpha\n";
         return 0;
     }
     if (argc >= 2 && std::string_view(argv[1]) == "--check-config") {
@@ -101,6 +102,22 @@ int main(int argc, char** argv) {
         diagnostics.write(std::cout,jobs,queue);
         return 0;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--datamodel-demo") {
+        using D=rcc::DataModel;
+        D world(4);
+        auto folder=world.create(D::Kind::folder,"World",world.root());
+        if (!folder) return 1;
+        auto model=world.create(D::Kind::model,"Building",*folder);
+        if (!model) return 1;
+        auto part=world.create(D::Kind::part,"Wall",*model);
+        if (!part) return 1;
+        for (auto id:{world.root(),*folder,*model,*part}) {
+            auto node=world.get(id);
+            if (!node) return 1;
+            std::cout << "id=" << id << " parent=" << node->parent.value_or(0) << " name=" << node->name << '\n';
+        }
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--self-test") {
         bool ok = true;
         ok &= check("return 6 * 7", "ok", 42);
@@ -112,6 +129,6 @@ int main(int argc, char** argv) {
         std::cout << (ok ? "Luau smoke tests passed\n" : "Luau smoke tests failed\n");
         return ok ? 0 : 1;
     }
-    std::cerr << "Usage: rccservice --version | --job-demo | --scheduler-demo | --status-demo | --self-test | --check-config [--memory-mib N] [--interrupt-budget N]\n";
+    std::cerr << "Usage: rccservice --version | --job-demo | --scheduler-demo | --status-demo | --datamodel-demo | --self-test | --check-config [--memory-mib N] [--interrupt-budget N]\n";
     return 2;
 }
