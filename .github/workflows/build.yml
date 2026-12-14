@@ -46,6 +46,9 @@ jobs:
             echo "Using normal pinned FetchContent resolution"
             rm -rf .ci-deps/luau-src
           fi
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            args+=("-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_C_COMPILER=cl.exe")
+          fi
           time cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" "${args[@]}" 2>&1 | tee ci-diagnostics/configure.txt
       - name: Build Release targets
         shell: bash
