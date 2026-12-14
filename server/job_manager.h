@@ -10,6 +10,23 @@ enum class JobState { created, running, stopped, failed };
 class JobManager {
 public:
     using Id = std::uint64_t;
+    struct Stats {
+        std::size_t created=0, running=0, stopped=0, failed=0;
+        std::uint64_t executions=0, errors=0;
+        std::size_t largestObservedVmPeak=0;
+    };
+    Stats stats() const {
+        auto s = totals_;
+        for (const auto& [id, record] : jobs_) {
+            switch (record.state) {
+                case JobState::created: ++s.created; break;
+                case JobState::running: ++s.running; break;
+                case JobState::stopped: ++s.stopped; break;
+                case JobState::failed: ++s.failed; break;
+            }
+        }
+        return s;
+    }
     explicit JobManager(std::size_t capacity) : capacity_(capacity) {}
     std::optional<Id> create() {
         if (closed_ || jobs_.size() >= capacity_ || next_ == std::numeric_limits<Id>::max()) return {};
@@ -34,7 +51,12 @@ public:
         auto it = jobs_.find(id);
         if (it == jobs_.end() || it->second.state != JobState::running) return {};
         auto result = it->second.vm->execute(source);
-        if (result.status != 0 || !result.accountingOk) finish(id, false);
+        ++totals_.executions;
+        if (result.peakBytes > totals_.largestObservedVmPeak) totals_.largestObservedVmPeak = result.peakBytes;
+        if (result.status != 0 || !result.accountingOk) {
+            ++totals_.errors;
+            if (!finish(id, false)) result.accountingOk = false;
+        }
         return result;
     }
     bool finish(Id id, bool success) {
@@ -66,6 +88,7 @@ public:
     std::size_t size() const { return jobs_.size(); }
 private:
     struct Record { JobState state = JobState::created; std::unique_ptr<RuntimeSession> vm; };
+    Stats totals_;
     std::size_t capacity_;
     bool closed_ = false;
     bool shutdownOk_ = true;

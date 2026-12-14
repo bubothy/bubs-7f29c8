@@ -1,6 +1,7 @@
 #include <iostream>
 #include "job_manager.h"
 #include "scheduler.h"
+#include "diagnostics.h"
 #include <string_view>
 #include <cstddef>
 #include <chrono>
@@ -51,7 +52,7 @@ bool check(const char* source, std::string_view expectedCategory, double expecte
 }
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "RCCService 0.1.4-alpha\n";
+        std::cout << "RCCService 0.1.5-alpha\n";
         return 0;
     }
     if (argc >= 2 && std::string_view(argv[1]) == "--check-config") {
@@ -87,6 +88,19 @@ int main(int argc, char** argv) {
         }
         return queue.shutdown() ? 0 : 1;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--status-demo") {
+        rcc::Diagnostics diagnostics;
+        rcc::JobManager jobs(1);
+        rcc::Scheduler queue(jobs, 2);
+        auto id=jobs.create();
+        if (!id || !jobs.start(*id) || !queue.enqueue(*id,"return 42")) return 1;
+        diagnostics.write(std::cout,jobs,queue);
+        auto done=queue.dispatch();
+        if (!done || !done->result || !done->result->accountingOk || done->result->number!=42) return 1;
+        if (!queue.shutdown()) return 1;
+        diagnostics.write(std::cout,jobs,queue);
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--self-test") {
         bool ok = true;
         ok &= check("return 6 * 7", "ok", 42);
@@ -98,6 +112,6 @@ int main(int argc, char** argv) {
         std::cout << (ok ? "Luau smoke tests passed\n" : "Luau smoke tests failed\n");
         return ok ? 0 : 1;
     }
-    std::cerr << "Usage: rccservice --version | --job-demo | --scheduler-demo | --self-test | --check-config [--memory-mib N] [--interrupt-budget N]\n";
+    std::cerr << "Usage: rccservice --version | --job-demo | --scheduler-demo | --status-demo | --self-test | --check-config [--memory-mib N] [--interrupt-budget N]\n";
     return 2;
 }

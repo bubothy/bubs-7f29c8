@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 1.5 experimental controlled shutdown, v0.1.4-alpha. No game hosting or client compatibility yet.
+Phase 1.6 experimental diagnostics, v0.1.5-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -17,3 +17,5 @@ Successful GitHub Actions builds upload Windows ZIP and Linux TAR.GZ packages wi
 Run `rccservice --job-demo` for a synchronous trusted arithmetic job. See [job lifecycle](docs/jobs.md).
 
 Run `rccservice --scheduler-demo` to dispatch three trusted tasks across two jobs.
+
+Run `rccservice --status-demo` for local structured status snapshots before and after a trusted task.
