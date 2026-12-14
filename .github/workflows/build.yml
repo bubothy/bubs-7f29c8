@@ -28,7 +28,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-deps/luau-src
-          key: luau-source-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+          key: luau-source-${{ runner.os }}-${{ hashFiles('cmake/LuauRevision.cmake') }}
       - name: Configure, build and test with retained diagnostics
         shell: bash
         env:
@@ -36,9 +36,9 @@ jobs:
         run: |
           mkdir -p ci-diagnostics
           set -o pipefail
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" 2>&1 | tee ci-diagnostics/configure.txt
-          cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/build.txt
-          ctest --test-dir build -C Release --parallel 4 --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
+          time cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" 2>&1 | tee ci-diagnostics/configure.txt
+          time cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/build.txt
+          time ctest --test-dir build -C Release --parallel 8 --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
       - name: Report compiler cache statistics
         if: always()
         shell: bash
