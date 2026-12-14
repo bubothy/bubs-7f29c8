@@ -20,5 +20,9 @@ int main(){
     if(!model.setProperty(*box,"CanCollide",false)||!model.setProperty(*w,"Gravity",196.2)) return 9;
     for(int i=0;i<6;++i) if(!bridge.step()) return 10;
     if(model.get(*box)->part.position.y>=9.5) return 11;
+    if(!model.setProperty(*w,"Gravity",0.0)||!model.setProperty(*box,"AssemblyLinearVelocity",V{12,0,0})) return 12;
+    if(!bridge.step()||model.get(*box)->part.position.x<0.1) return 13;
+    if(!model.setProperty(*box,"CanCollide",true)||!bridge.step()) return 14;
+    if(model.get(*box)->part.velocity.x<10) return 15;
     return 0;
 }

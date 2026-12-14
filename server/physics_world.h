@@ -79,6 +79,18 @@ public:
         if(!std::isfinite(g)||std::abs(g)>10000) return false;
         system_.SetGravity(JPH::Vec3(0,static_cast<float>(-g),0)); return true;
     }
+    bool velocity(JPH::BodyID id,JPH::Vec3 v) {
+        for(auto own:bodies_) if(own==id) {
+            auto& bi=system_.GetBodyInterface();
+            if(bi.GetMotionType(id)!=JPH::EMotionType::Dynamic) return false;
+            bi.SetLinearVelocity(id,v); return true;
+        }
+        return false;
+    }
+    std::optional<JPH::Vec3> velocity(JPH::BodyID id) {
+        for(auto own:bodies_) if(own==id) return system_.GetBodyInterface().GetLinearVelocity(id);
+        return {};
+    }
     bool step() { return system_.Update(1.0f/60.0f,1,&temp_,&jobs_)==JPH::EPhysicsUpdateError::None; }
     std::optional<JPH::RVec3> position(JPH::BodyID id) {
         for(auto own:bodies_) if(own==id) return system_.GetBodyInterface().GetPosition(id);
