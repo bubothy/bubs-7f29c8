@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.1 service discovery, v0.4.2-alpha. No game hosting or client compatibility yet.
+Phase 4.2 native event bridge, v0.4.3-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -21,3 +21,5 @@ Run `rccservice --scheduler-demo` to dispatch three trusted tasks across two job
 Run `rccservice --status-demo` for local structured status snapshots before and after a trusted task.
 
 Run `rccservice --datamodel-demo` for a native object hierarchy example. See [DataModel](docs/datamodel.md).
+
+The experimental EngineEvent exposes Connect only; trusted C++ hosts emit finite numeric payloads via RuntimeSession::emit between executions. Callback errors retire the session. This is not a production isolation boundary or automatic engine event source.
