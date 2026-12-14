@@ -104,12 +104,15 @@ bool check(const char* source, std::string_view expectedCategory, double expecte
               << " vm_bytes=" << memory.used << " peak_bytes=" << memory.peak
               << " interrupt_remaining=" << budget.remaining
               << " test_passed=" << (passed ? "true" : "false") << '\n';
-    return passed && memory.peak <= memory.limit && memory.used <= memory.peak;
+    const bool accountingOk = memory.peak <= memory.limit && memory.used <= memory.peak;
+    state.reset();
+    if (memory.used != 0) std::cerr << "level=error category=allocation_cleanup\n";
+    return passed && accountingOk && memory.used == 0;
 }
 }
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "RCCService 0.0.6-alpha\n";
+        std::cout << "RCCService 0.0.7-alpha\n";
         return 0;
     }
     if (argc >= 2 && std::string_view(argv[1]) == "--check-config") {
