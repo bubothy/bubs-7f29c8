@@ -14,6 +14,34 @@ int worldSize(lua_State* L) {
     lua_pushnumber(L, static_cast<double>(world->size()));
     return 1;
 }
+// Handles store IDs, never pointers to individual registry records.
+struct InstanceHandle { DataModel* world; DataModel::Id id; };
+int instanceAlive(lua_State* L) {
+    auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
+    lua_pushboolean(L, h->world->get(h->id).has_value());
+    return 1;
+}
+int instanceRoot(lua_State* L) {
+    auto* world = static_cast<DataModel*>(lua_touserdata(L, lua_upvalueindex(1)));
+    auto* h = static_cast<InstanceHandle*>(lua_newuserdata(L, sizeof(InstanceHandle)));
+    *h = InstanceHandle{world, world->root()};
+    luaL_getmetatable(L, "rcc.Instance");
+    lua_setmetatable(L, -2);
+    return 1;
+}
+int instanceChild(lua_State* L) {
+    auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
+    size_t length = 0;
+    const char* name = luaL_checklstring(L, 2, &length);
+    if (!h->world->get(h->id)) luaL_error(L, "destroyed instance");
+    auto id = h->world->findFirstChild(h->id, std::string_view(name, length));
+    if (!id) { lua_pushnil(L); return 1; }
+    auto* child = static_cast<InstanceHandle*>(lua_newuserdata(L, sizeof(InstanceHandle)));
+    *child = InstanceHandle{h->world, *id};
+    luaL_getmetatable(L, "rcc.Instance");
+    lua_setmetatable(L, -2);
+    return 1;
+}
 struct Budget { unsigned remaining = 100; bool exhausted = false; };
 struct Memory {
     std::size_t used = 0;
@@ -70,6 +98,18 @@ struct RuntimeSession::Impl {
             lua_pushlightuserdata(L, world);
             lua_pushcclosure(L, worldSize, "worldSize", 1);
             lua_setglobal(L, "worldSize");
+            luaL_newmetatable(L, "rcc.Instance");
+            lua_pushstring(L, "Instance");
+            lua_setfield(L, -2, "__metatable");
+            lua_setreadonly(L, -1, true);
+            lua_pop(L, 1);
+            lua_pushlightuserdata(L, world);
+            lua_pushcclosure(L, instanceRoot, "worldRoot", 1);
+            lua_setglobal(L, "worldRoot");
+            lua_pushcfunction(L, instanceAlive, "instanceAlive");
+            lua_setglobal(L, "instanceAlive");
+            lua_pushcfunction(L, instanceChild, "instanceChild");
+            lua_setglobal(L, "instanceChild");
         }
         luaL_sandbox(L);
         luaL_sandboxthread(L);
