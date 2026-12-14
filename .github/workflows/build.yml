@@ -1,5 +1,12 @@
 name: Bootstrap CI
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -12,16 +19,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Initialize MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure compiler cache
+        uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Cache pinned Luau source
+        uses: actions/cache@v4
+        with:
+          path: .ci-deps/luau-src
+          key: luau-source-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
       - name: Configure, build and test with retained diagnostics
         shell: bash
+        env:
+          SCCACHE_GHA_ENABLED: "true"
         run: |
           mkdir -p ci-diagnostics
           set -o pipefail
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | tee ci-diagnostics/configure.txt
-          cmake --build build --config Release 2>&1 | tee ci-diagnostics/build.txt
-          ctest --test-dir build -C Release --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
-      - name: Upload diagnostics even on failure
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" 2>&1 | tee ci-diagnostics/configure.txt
+          cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/build.txt
+          ctest --test-dir build -C Release --parallel 4 --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
+      - name: Report compiler cache statistics
         if: always()
+        shell: bash
+        run: sccache --show-stats
+      - name: Upload diagnostics on failure
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: diagnostics-${{ matrix.os }}
