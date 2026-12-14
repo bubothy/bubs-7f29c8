@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.3a fixed-step engine clock, v0.4.5-alpha. No game hosting or client compatibility yet.
+Phase 4.3b RunService Heartbeat, v0.4.6-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -26,4 +26,6 @@ The experimental EngineEvent exposes Connect only; trusted C++ hosts emit finite
 
 JobManager::emit routes trusted host events to running jobs only. Event delivery counts as an execution in existing diagnostics and callback failures retire the job and its world. No automatic ticking or remote event ingress.
 
-EngineClock accepts explicit host elapsed seconds, delivers 60 Hz delta events to attached running jobs through EngineEvent, and caps catch-up at eight steps per advance, reporting discarded elapsed time. Failed or stopped jobs are removed on dispatch. No background loop, physics or RunService API yet. The host must keep JobManager alive longer than EngineClock.
+EngineClock accepts explicit host elapsed seconds, delivers 60 Hz delta events to attached running jobs through EngineEvent, and caps catch-up at eight steps per advance, reporting discarded elapsed time. Failed or stopped jobs are removed on dispatch. No background loop or physics yet. The host must keep JobManager alive longer than EngineClock.
+
+RunService.Heartbeat exposes the same read-only connection facade as EngineEvent, retained independently of script global reassignment. It receives host-emitted numeric delta time, including EngineClock fixed steps; it is not yet a full Roblox-compatible RunService or post-physics event.
