@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <map>
+#include <vector>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -36,6 +37,38 @@ public:
         nodes_.emplace(id,Instance{id,kind,std::string(name),parent});
         ++next_;
         return id;
+    }
+    std::vector<Id> children(Id parent) const {
+        std::vector<Id> out;
+        if (!nodes_.contains(parent)) return out;
+        for (const auto& [id,node]:nodes_) if (node.parent==parent) out.push_back(id);
+        return out;
+    }
+    bool isDescendantOf(Id id, Id ancestor) const {
+        auto it=nodes_.find(id);
+        while (it!=nodes_.end() && it->second.parent) {
+            auto parent=*it->second.parent;
+            if (parent==ancestor) return true;
+            it=nodes_.find(parent);
+        }
+        return false;
+    }
+    std::vector<Id> descendants(Id parent) const {
+        std::vector<Id> out;
+        for (const auto& [id,node]:nodes_) if (isDescendantOf(id,parent)) out.push_back(id);
+        return out;
+    }
+    std::optional<Id> findFirstChild(Id parent, std::string_view name) const {
+        if (!nodes_.contains(parent)) return {};
+        for (const auto& [id,node]:nodes_) if (node.parent==parent && node.name==name) return id;
+        return {};
+    }
+    bool setParent(Id id, Id parent) {
+        auto it=nodes_.find(id);
+        if (id==root() || id==parent || it==nodes_.end() || !nodes_.contains(parent) ||
+            isDescendantOf(parent,id)) return false;
+        it->second.parent=parent;
+        return true;
     }
 private:
     std::size_t capacity_;

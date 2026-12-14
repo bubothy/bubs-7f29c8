@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 2.1 experimental native DataModel foundation, v0.2.0-alpha. No game hosting or client compatibility yet.
+Phase 2.2 experimental native hierarchy, v0.2.1-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
