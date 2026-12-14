@@ -81,6 +81,19 @@ public:
         }
         return result;
     }
+    bool addPlayer(Id job,std::uint64_t userId,std::string_view name) {
+        auto* w=world(job);
+        if(!w) return false;
+        auto id=w->addPlayer(userId,name);
+        return id && deliverPlayer(job,*id,false);
+    }
+    bool removePlayer(Id job,std::uint64_t userId) {
+        auto* w=world(job);
+        if(!w) return false;
+        auto id=w->playerByUserId(userId);
+        if(!id || !deliverPlayer(job,*id,true)) return false;
+        return w->removePlayer(userId);
+    }
     // Host-only coroutine dispatch; admission errors do not retire a healthy job.
     std::optional<ExecutionResult> resumeCoroutine(Id id, std::uint64_t coroutineId, const char* source = nullptr) {
         auto it=jobs_.find(id);
@@ -129,6 +142,17 @@ public:
     bool closed() const { return closed_; }
     std::size_t size() const { return jobs_.size(); }
 private:
+    bool deliverPlayer(Id job,std::uint64_t id,bool removing) {
+        auto result=jobs_.at(job).vm->emitPlayer(id,removing);
+        ++totals_.executions;
+        if(result.peakBytes>totals_.largestObservedVmPeak) totals_.largestObservedVmPeak=result.peakBytes;
+        if(result.status!=0 || !result.accountingOk) {
+            ++totals_.errors;
+            finish(job,false);
+            return false;
+        }
+        return true;
+    }
     struct Record { JobState state = JobState::created; std::unique_ptr<DataModel> world; std::unique_ptr<RuntimeSession> vm; };
     Stats totals_;
     std::size_t capacity_;

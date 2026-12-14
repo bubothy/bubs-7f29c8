@@ -27,6 +27,7 @@ public:
     RuntimeSession& operator=(const RuntimeSession&) = delete;
     ExecutionResult execute(const char* source);
     ExecutionResult emit(double value);
+    ExecutionResult emitPlayer(std::uint64_t id,bool removing);
     // One host-owned coroutine per session; explicit resume, no arguments.
     ExecutionResult resumeCoroutine(const char* source = nullptr);
     // IDs 1..UINT64_MAX are host-selected; zero is reserved for the legacy API.
