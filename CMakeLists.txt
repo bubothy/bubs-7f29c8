@@ -216,3 +216,8 @@ set_source_files_properties(server/clock_coroutine_tests.cpp PROPERTIES COMPILE_
 set_source_files_properties(server/script_task_tests.cpp PROPERTIES COMPILE_DEFINITIONS "main=rcc_script_task_tests")
 set_source_files_properties(server/task_dispatch_tests.cpp PROPERTIES COMPILE_DEFINITIONS "main=rcc_task_dispatch_tests")
 set_source_files_properties(server/player_integration_tests.cpp PROPERTIES COMPILE_DEFINITIONS "main=rcc_player_integration_tests")
+
+# Test-only linker tuning: retain production Release flags unchanged.
+if(MSVC)
+  target_link_options(rcc_test_runner PRIVATE /INCREMENTAL:NO /OPT:NOREF /OPT:NOICF)
+endif()
