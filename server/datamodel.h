@@ -7,16 +7,28 @@
 #include <string>
 #include <string_view>
 #include <limits>
+#include <variant>
+#include <cmath>
 namespace rcc {
 class DataModel {
 public:
     using Id=std::uint64_t;
     enum class Kind { root, folder, model, part };
+    struct Vector3 { double x,y,z; bool operator==(const Vector3&) const = default; };
+    struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
+    using Property=std::variant<std::string,bool,double,Vector3,Color3>;
+    struct PartProperties {
+        Vector3 position{0,0,0}, size{4,1,2};
+        Color3 color{0.64,0.64,0.64};
+        bool anchored=false, canCollide=true;
+        double transparency=0, reflectance=0;
+    };
     struct Instance {
         Id id;
         Kind kind;
         std::string name;
         std::optional<Id> parent;
+        PartProperties part{};
     };
     explicit DataModel(std::size_t capacity):capacity_(capacity ? capacity : 1) {
         nodes_.emplace(1,Instance{1,Kind::root,"DataModel",{}});
@@ -69,6 +81,58 @@ public:
             isDescendantOf(parent,id)) return false;
         it->second.parent=parent;
         return true;
+    }
+    std::optional<Property> getProperty(Id id,std::string_view key) const {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end()) return {};
+        const auto& n=it->second;
+        if(key=="Name") return Property{n.name};
+        if(n.kind!=Kind::part) return {};
+        const auto& p=n.part;
+        if(key=="Position") return Property{p.position};
+        if(key=="Size") return Property{p.size};
+        if(key=="Color") return Property{p.color};
+        if(key=="Anchored") return Property{p.anchored};
+        if(key=="CanCollide") return Property{p.canCollide};
+        if(key=="Transparency") return Property{p.transparency};
+        if(key=="Reflectance") return Property{p.reflectance};
+        return {};
+    }
+    bool setProperty(Id id,std::string_view key,const Property& value) {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end() || id==root()) return false;
+        auto& n=it->second;
+        if(key=="Name") {
+            auto s=std::get_if<std::string>(&value);
+            if(!s || s->empty() || s->size()>128 || s->find('\0')!=std::string::npos) return false;
+            n.name=*s; return true;
+        }
+        if(n.kind!=Kind::part) return false;
+        auto& p=n.part;
+        auto unit=[](double v){return std::isfinite(v)&&v>=0&&v<=1;};
+        if(key=="Position" || key=="Size") {
+            auto v=std::get_if<Vector3>(&value);
+            if(!v || !std::isfinite(v->x)||!std::isfinite(v->y)||!std::isfinite(v->z)) return false;
+            if(key=="Size") {
+                if(v->x<=0||v->y<=0||v->z<=0) return false;
+                p.size=*v;
+            } else p.position=*v;
+            return true;
+        }
+        if(key=="Color") {
+            auto v=std::get_if<Color3>(&value);
+            if(!v||!unit(v->r)||!unit(v->g)||!unit(v->b)) return false;
+            p.color=*v; return true;
+        }
+        if(key=="Anchored"||key=="CanCollide") {
+            auto v=std::get_if<bool>(&value); if(!v) return false;
+            (key=="Anchored"?p.anchored:p.canCollide)=*v; return true;
+        }
+        if(key=="Transparency"||key=="Reflectance") {
+            auto v=std::get_if<double>(&value); if(!v||!unit(*v)) return false;
+            (key=="Transparency"?p.transparency:p.reflectance)=*v; return true;
+        }
+        return false;
     }
     bool destroy(Id id) {
         if (id==root() || !nodes_.contains(id)) return false;

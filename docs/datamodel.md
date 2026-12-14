@@ -8,3 +8,6 @@ Native children, descendants, findFirstChild, isDescendantOf and setParent opera
 
 ## Phase 2.3
 Destroy removes a non-root instance and its current descendants. The complete descendant ID list is collected before mutation, so ancestry remains intact during discovery. Missing IDs and root destruction are rejected. Removed IDs are never reused within the model; capacity is reclaimed. Previously returned record copies are snapshots, not live handles. No callbacks, detached objects, concurrent access or Luau bindings yet.
+
+## Phase 2.4
+Native fixed-schema properties use a variant of string, bool, double, Vector3 and Color3. Name is readable on all instances and writable except root. Part-only defaults: position (0,0,0), size (4,1,2), color (0.64,0.64,0.64), anchored false, collision true, transparency and reflectance zero. Reject wrong types, unknown properties, nonfinite components, nonpositive sizes and color/opacity values outside [0,1]. These are independent engine defaults, not verified Roblox compatibility. Properties are stored metadata only; no physics, rendering, events or script binding yet.
