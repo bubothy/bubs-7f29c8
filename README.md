@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 0.2 experimental Luau runtime, v0.0.7-alpha. No game hosting or client compatibility yet.
+Phase 1.1 experimental local job manager, v0.1.0-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -13,3 +13,5 @@ See [architecture](docs/architecture.md). GitHub Actions builds Windows and Linu
 
 ## CI binaries
 Successful GitHub Actions builds upload Windows ZIP and Linux TAR.GZ packages with SHA-256 checksum files. Artifacts are retained for 14 days. Extract the package and run the executable in stage/bin with --version or --self-test. These are experimental smoke-test executables, not game servers.
+
+Run `rccservice --job-demo` for a synchronous trusted arithmetic job. See [job lifecycle](docs/jobs.md).
