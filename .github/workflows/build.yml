@@ -29,15 +29,35 @@ jobs:
         with:
           path: .ci-deps/luau-src
           key: luau-source-${{ runner.os }}-${{ hashFiles('cmake/LuauRevision.cmake') }}
-      - name: Configure, build and test with retained diagnostics
+      - name: Configure CMake with verified local Luau source
         shell: bash
         env:
           SCCACHE_GHA_ENABLED: "true"
         run: |
+          set -euo pipefail
           mkdir -p ci-diagnostics
-          set -o pipefail
-          time cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" 2>&1 | tee ci-diagnostics/configure.txt
+          revision=$(sed -n 's/^set(RCC_LUAU_REVISION \([0-9a-f]*\))$/\1/p' cmake/LuauRevision.cmake)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          args=()
+          if [ -d .ci-deps/luau-src/.git ] && [ "$(git -C .ci-deps/luau-src rev-parse HEAD)" = "$revision" ] && [ -z "$(git -C .ci-deps/luau-src status --porcelain --untracked-files=all)" ]; then
+            echo "Using cached Luau checkout at $revision"
+            args+=("-DFETCHCONTENT_SOURCE_DIR_LUAU=$PWD/.ci-deps/luau-src")
+          else
+            echo "Using normal pinned FetchContent resolution"
+            rm -rf .ci-deps/luau-src
+          fi
+          time cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" "${args[@]}" 2>&1 | tee ci-diagnostics/configure.txt
+      - name: Build Release targets
+        shell: bash
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        run: |
+          set -euo pipefail
           time cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/build.txt
+      - name: Run all CTest cases
+        shell: bash
+        run: |
+          set -euo pipefail
           time ctest --test-dir build -C Release --parallel 8 --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
       - name: Report compiler cache statistics
         if: always()
