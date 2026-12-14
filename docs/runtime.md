@@ -12,3 +12,6 @@ Smoke tests emit key=value records with epoch milliseconds, test severity, outco
 
 ## Integration gate
 CI exercises configuration bounds and malformed inputs, checks that VM allocations return to zero after close, and extracts each archive to execute its packaged binary before upload. Passing these checks establishes the experimental Phase 0.2 baseline only; untrusted code and multiplayer hosting remain unsupported.
+
+## Phase 1.2 interface
+The static rcc_runtime library exposes executeTrusted with validated per-call configuration and structured results. Each invocation creates and closes its own VM; numeric results are optional. The CLI retains its existing test diagnostics. Tests cover independent globals, nonnumeric returns, interrupt limits and invalid configuration. This is synchronous and trusted-only, not persistent per-job VM ownership or OS isolation.
