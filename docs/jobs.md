@@ -6,3 +6,6 @@ Running jobs own independent persistent RuntimeSession instances. Globals persis
 
 ## Phase 1.4
 The scheduler borrows a JobManager that must outlive it. It owns a bounded FIFO queue of trusted source strings (maximum 4096 bytes each, no embedded NUL). Dispatch executes one task synchronously. Tasks for retired jobs return an empty result and do not block later tasks. No parallelism, preemption, timers, or external submission is supported.
+
+## Phase 1.5
+Scheduler cancel(id) removes all queued tasks for that job, preserving other tasks' FIFO order. Shutdown discards pending work, closes admission, closes running VMs, and marks unstarted jobs stopped. Terminal records remain available for inspection/removal. Repeated shutdown returns the original cleanup outcome. Call scheduler shutdown between dispatches; it does not interrupt executing code or handle OS signals. Direct manager shutdown also prevents scheduler dispatch/admission; call scheduler shutdown to discard its remaining queue.

@@ -51,7 +51,7 @@ bool check(const char* source, std::string_view expectedCategory, double expecte
 }
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "RCCService 0.1.3-alpha\n";
+        std::cout << "RCCService 0.1.4-alpha\n";
         return 0;
     }
     if (argc >= 2 && std::string_view(argv[1]) == "--check-config") {
@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
             if (!done || !done->result || !done->result->accountingOk || done->result->number != expected) return 1;
             std::cout << "job_id=" << done->job << " result=" << expected << '\n';
         }
-        return jobs.finish(*a,true) && jobs.finish(*b,true) ? 0 : 1;
+        return queue.shutdown() ? 0 : 1;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--self-test") {
         bool ok = true;

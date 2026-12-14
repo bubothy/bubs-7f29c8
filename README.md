@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 1.4 experimental sequential scheduler, v0.1.3-alpha. No game hosting or client compatibility yet.
+Phase 1.5 experimental controlled shutdown, v0.1.4-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh

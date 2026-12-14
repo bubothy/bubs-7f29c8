@@ -12,7 +12,7 @@ public:
     using Id = std::uint64_t;
     explicit JobManager(std::size_t capacity) : capacity_(capacity) {}
     std::optional<Id> create() {
-        if (jobs_.size() >= capacity_ || next_ == std::numeric_limits<Id>::max()) return {};
+        if (closed_ || jobs_.size() >= capacity_ || next_ == std::numeric_limits<Id>::max()) return {};
         const auto id = next_;
         jobs_.try_emplace(id);
         ++next_;
@@ -25,7 +25,7 @@ public:
     }
     bool start(Id id) {
         auto it = jobs_.find(id);
-        if (it == jobs_.end() || it->second.state != JobState::created) return false;
+        if (closed_ || it == jobs_.end() || it->second.state != JobState::created) return false;
         it->second.vm = std::make_unique<RuntimeSession>();
         it->second.state = JobState::running;
         return true;
@@ -50,10 +50,25 @@ public:
         if (!s || *s == JobState::running) return false;
         return jobs_.erase(id) == 1;
     }
+    bool shutdown() {
+        if (closed_) return shutdownOk_;
+        closed_ = true;
+        for (auto& [id, record] : jobs_) {
+            if (record.state == JobState::running) {
+                if (!finish(id, true)) shutdownOk_ = false;
+            } else if (record.state == JobState::created) {
+                record.state = JobState::stopped;
+            }
+        }
+        return shutdownOk_;
+    }
+    bool closed() const { return closed_; }
     std::size_t size() const { return jobs_.size(); }
 private:
     struct Record { JobState state = JobState::created; std::unique_ptr<RuntimeSession> vm; };
     std::size_t capacity_;
+    bool closed_ = false;
+    bool shutdownOk_ = true;
     Id next_ = 1;
     std::map<Id, Record> jobs_;
 };
