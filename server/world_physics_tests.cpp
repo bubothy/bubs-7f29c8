@@ -24,5 +24,9 @@ int main(){
     if(!bridge.step()||model.get(*box)->part.position.x<0.1) return 13;
     if(!model.setProperty(*box,"CanCollide",true)||!bridge.step()) return 14;
     if(model.get(*box)->part.velocity.x<10) return 15;
+    if(!model.setProperty(*box,"AssemblyAngularVelocity",V{0,3,0})||!bridge.step()) return 16;
+    if(model.get(*box)->part.angularVelocity.y<2) return 17;
+    if(!model.setProperty(*box,"CanCollide",false)||!bridge.step()) return 18;
+    if(model.get(*box)->part.angularVelocity.y<2) return 19;
     return 0;
 }
