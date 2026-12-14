@@ -31,6 +31,7 @@ public:
     ExecutionResult resumeCoroutine(const char* source = nullptr);
     // IDs 1..UINT64_MAX are host-selected; zero is reserved for the legacy API.
     ExecutionResult resumeCoroutineById(std::uint64_t id, const char* source = nullptr);
+    std::optional<std::uint64_t> coroutineGeneration(std::uint64_t id) const;
     bool close();
 private:
     struct Impl;

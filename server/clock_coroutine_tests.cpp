@@ -14,13 +14,19 @@ int main() {
     if(!r||r->resumed!=1||r->resumeFailed||r->resumeRejected) return 5;
     x=jobs.execute(*a,"return done");
     if(!x||x->number!=42) return 6;
+    if(clock.scheduleResume(*a,9,1)) return 7;
+    if(jobs.resumeCoroutine(*a,9,"coroutine.yield()") ->category!="yielded") return 7;
     auto cancelled=clock.scheduleResume(*a,9,1);
     if(!cancelled||!clock.cancel(*cancelled)) return 7;
     if(!clock.scheduleResume(*a,9,1)) return 8;
+    if(jobs.resumeCoroutine(*a,9)->status!=0) return 8;
+    if(jobs.resumeCoroutine(*a,9,"coroutine.yield(); wrong=1")->category!="yielded") return 8;
     x=jobs.resumeCoroutine(*b,1,"coroutine.yield(); error('failure')");
     if(!x||x->category!="yielded"||!clock.scheduleResume(*b,1,1)) return 9;
     r=clock.advance(clock.step);
     if(!r||r->resumeRejected!=1||r->resumeFailed!=1||jobs.state(*b)!=rcc::JobState::failed||jobs.state(*a)!=rcc::JobState::running) return 10;
-    return jobs.shutdown()?0:11;
+    if(jobs.execute(*a,"return wrong")->number) return 11;
+    if(jobs.resumeCoroutine(*a,9)->status!=0) return 12;
+    return jobs.shutdown()?0:13;
     return 0;
 }

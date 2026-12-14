@@ -15,9 +15,11 @@ public:
     // Schedule one resume of an already suspended host coroutine.
     std::optional<TaskQueue::Id> scheduleResume(JobManager::Id job, std::uint64_t coroutine, std::uint64_t delayTicks) {
         if(!coroutine || jobs_.state(job)!=JobState::running) return {};
+        auto generation=jobs_.coroutineGeneration(job,coroutine);
+        if(!generation) return {};
         for(const auto& [id,target]:resumes_) if(target.job==job && target.coroutine==coroutine) return {};
         auto id=schedule(delayTicks);
-        if(id) resumes_.emplace(*id,Resume{job,coroutine});
+        if(id) resumes_.emplace(*id,Resume{job,coroutine,*generation});
         return id;
     }
     bool attach(JobManager::Id id) {
@@ -41,6 +43,7 @@ public:
                 if(it==resumes_.end()) continue;
                 auto target=it->second;
                 resumes_.erase(it);
+                if(jobs_.coroutineGeneration(target.job,target.coroutine)!=target.generation) { ++report.resumeRejected; continue; }
                 auto result=jobs_.resumeCoroutine(target.job,target.coroutine);
                 if(!result || result->category=="invalid_coroutine_state" || result->category=="coroutine_capacity") ++report.resumeRejected;
                 else if((result->status!=0 && result->category!="yielded") || !result->accountingOk) ++report.resumeFailed;
@@ -64,7 +67,7 @@ public:
 private:
     JobManager& jobs_;
     TaskQueue tasks_;
-    struct Resume { JobManager::Id job; std::uint64_t coroutine; };
+    struct Resume { JobManager::Id job; std::uint64_t coroutine; std::uint64_t generation; };
     std::map<TaskQueue::Id,Resume> resumes_;
     std::vector<JobManager::Id> ids_;
     double accumulator_=0;

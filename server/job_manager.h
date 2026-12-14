@@ -95,6 +95,11 @@ public:
         }
         return result;
     }
+    std::optional<std::uint64_t> coroutineGeneration(Id id, std::uint64_t coroutine) const {
+        auto it=jobs_.find(id);
+        if(it==jobs_.end() || it->second.state!=JobState::running) return {};
+        return it->second.vm->coroutineGeneration(coroutine);
+    }
     bool finish(Id id, bool success) {
         auto it = jobs_.find(id);
         if (it == jobs_.end() || it->second.state != JobState::running) return false;
