@@ -4,6 +4,7 @@
 #include <memory>
 #include <string_view>
 namespace rcc {
+class DataModel;
 struct Config {
     std::size_t memoryBytes = 4 * 1024 * 1024;
     unsigned interrupts = 100;
@@ -19,7 +20,7 @@ struct ExecutionResult {
 // Single-threaded persistent VM for trusted embedded source.
 class RuntimeSession {
 public:
-    explicit RuntimeSession(Config config = {});
+    explicit RuntimeSession(Config config = {}, DataModel* world = nullptr);
     ~RuntimeSession();
     RuntimeSession(const RuntimeSession&) = delete;
     RuntimeSession& operator=(const RuntimeSession&) = delete;

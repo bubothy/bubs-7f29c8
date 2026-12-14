@@ -45,7 +45,7 @@ public:
         auto it = jobs_.find(id);
         if (closed_ || it == jobs_.end() || it->second.state != JobState::created) return false;
         auto world = std::make_unique<DataModel>(worldCapacity_);
-        auto vm = std::make_unique<RuntimeSession>();
+        auto vm = std::make_unique<RuntimeSession>(Config{}, world.get());
         it->second.world = std::move(world);
         it->second.vm = std::move(vm);
         it->second.state = JobState::running;
@@ -97,7 +97,7 @@ public:
     bool closed() const { return closed_; }
     std::size_t size() const { return jobs_.size(); }
 private:
-    struct Record { JobState state = JobState::created; std::unique_ptr<RuntimeSession> vm; std::unique_ptr<DataModel> world; };
+    struct Record { JobState state = JobState::created; std::unique_ptr<DataModel> world; std::unique_ptr<RuntimeSession> vm; };
     Stats totals_;
     std::size_t capacity_;
     std::size_t worldCapacity_;
