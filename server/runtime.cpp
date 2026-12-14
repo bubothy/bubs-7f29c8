@@ -1,3 +1,4 @@
+#include <map>
 #include "runtime.h"
 #include "script_signal.h"
 #include "datamodel.h"
@@ -290,8 +291,8 @@ struct RuntimeSession::Impl {
     Memory memory;
     std::unique_ptr<lua_State, decltype(&lua_close)> state{nullptr, lua_close};
     int nativeFire = -1;
-    int coroutineRef = -1;
-    lua_State* coroutine = nullptr;
+    struct Thread { int ref=-1; lua_State* state=nullptr; };
+    std::map<std::uint64_t, Thread> threads;
     bool valid = false;
     bool closed = false;
     bool failed = false;
@@ -384,8 +385,7 @@ struct RuntimeSession::Impl {
 RuntimeSession::RuntimeSession(Config config, DataModel* world) : impl_(std::make_unique<Impl>(config, world)) {}
 RuntimeSession::~RuntimeSession() = default;
 bool RuntimeSession::close() {
-    impl_->coroutine = nullptr;
-    impl_->coroutineRef = -1;
+    impl_->threads.clear();
     impl_->state.reset();
     impl_->closed = true;
     return impl_->memory.used == 0;
@@ -446,10 +446,17 @@ ExecutionResult RuntimeSession::emit(double value) {
     return result;
 }
 ExecutionResult RuntimeSession::resumeCoroutine(const char* source) {
+    return resumeCoroutineById(0,source);
+}
+ExecutionResult RuntimeSession::resumeCoroutineById(std::uint64_t id,const char* source) {
     auto& p=*impl_;
     ExecutionResult result;
     if(p.closed || p.failed || !p.state) { result.category="session_unavailable"; return result; }
-    if(bool(source)==bool(p.coroutine)) { result.category="invalid_coroutine_state"; return result; }
+    auto it=p.threads.find(id);
+    if(bool(source)==(it!=p.threads.end())) { result.category="invalid_coroutine_state"; return result; }
+    if(source && p.threads.size()>=32) { result.category="coroutine_capacity"; return result; }
+    if(source) it=p.threads.try_emplace(id).first;
+    auto& thread=it->second;
     auto* L=p.state.get();
     p.budget=Budget{p.config.interrupts,false};
     p.memory.denied=false;
@@ -465,27 +472,28 @@ ExecutionResult RuntimeSession::resumeCoroutine(const char* source) {
         }), "createHostThread");
         status=lua_pcall(L,0,1,0);
         if(status==0) {
-            p.coroutine=lua_tothread(L,-1);
-            p.coroutineRef=lua_ref(L,-1);
+            thread.state=lua_tothread(L,-1);
+            thread.ref=lua_ref(L,-1);
             lua_pop(L,1);
-            status=luau_load(p.coroutine,"=host-coroutine",bytecode.data(),bytecode.size(),0);
+            status=luau_load(thread.state,"=host-coroutine",bytecode.data(),bytecode.size(),0);
             loadFailed=status!=0;
         }
     }
-    if(status==0) status=lua_resume(p.coroutine,L,0);
+    if(status==0) status=lua_resume(thread.state,L,0);
     if(p.budget.exhausted && (status==0 || status==LUA_YIELD)) status=LUA_ERRRUN;
     result.status=status;
     result.category=status==0?"ok":status==LUA_YIELD?"yielded":status==LUA_ERRMEM?(p.memory.denied?"memory_quota":"memory_error"):loadFailed?"load_error":p.budget.exhausted?"execution_budget":"runtime_error";
-    if(p.coroutine && (status==0 || status==LUA_YIELD) && lua_gettop(p.coroutine)>0 && lua_type(p.coroutine,-1)==LUA_TNUMBER)
-        result.number=lua_tonumber(p.coroutine,-1);
-    if(p.coroutine) {
-        lua_settop(p.coroutine,0);
+    if(thread.state && (status==0 || status==LUA_YIELD) && lua_gettop(thread.state)>0 && lua_type(thread.state,-1)==LUA_TNUMBER)
+        result.number=lua_tonumber(thread.state,-1);
+    if(thread.state) {
+        lua_settop(thread.state,0);
         if(status!=LUA_YIELD) {
-            lua_unref(L,p.coroutineRef);
-            p.coroutine=nullptr;
-            p.coroutineRef=-1;
+            lua_unref(L,thread.ref);
+            thread.state=nullptr;
+            thread.ref=-1;
         }
     }
+    if(status!=LUA_YIELD) p.threads.erase(it);
     result.vmBytes=p.memory.used;
     result.peakBytes=p.memory.peak;
     result.remaining=p.budget.remaining;

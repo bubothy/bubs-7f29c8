@@ -5,15 +5,29 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build --config Release
-      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Configure, build and test with retained diagnostics
+        shell: bash
+        run: |
+          mkdir -p ci-diagnostics
+          set -o pipefail
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | tee ci-diagnostics/configure.txt
+          cmake --build build --config Release 2>&1 | tee ci-diagnostics/build.txt
+          ctest --test-dir build -C Release --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
+      - name: Upload diagnostics even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ matrix.os }}
+          path: ci-diagnostics/
+          retention-days: 14
+          if-no-files-found: warn
       - name: Package tested executable
         shell: bash
         run: |
