@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.4.15-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.4.21-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -45,3 +45,5 @@ Job-managed host coroutine dispatch tracks execution metrics and retires jobs on
 The host clock can schedule a one-shot resume of a suspended coroutine by job and coroutine ID. Due resumes precede Heartbeat. Hosts must not reuse coroutine IDs while a resume is pending; cancellation removes the queued resume, not the coroutine. Script-facing task APIs remain future work.
 
 A private Luau callback registry prototype bounds pending callbacks to 128 per registry, uses monotonic IDs, and supports one-shot retrieval and cancellation. It is exercised in trusted VM tests only; host dispatch and public task APIs are not wired yet.
+
+Experimental task API: spawn/defer both run on the next host event tick; delay uses 60 Hz ticks; wait is restricted to scheduler-owned coroutines; cancel accepts numeric task IDs. Dispatch runs before Heartbeat and shares its interrupt budget. This is not Roblox API parity: wait currently returns one tick duration, and task errors retire the session. Only trusted scripts are supported.

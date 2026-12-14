@@ -1,6 +1,7 @@
 #include <map>
 #include "runtime.h"
 #include "script_signal.h"
+#include "task_dispatch.h"
 #include "datamodel.h"
 #include <memory>
 #include <cstdlib>
@@ -291,6 +292,7 @@ struct RuntimeSession::Impl {
     Memory memory;
     std::unique_ptr<lua_State, decltype(&lua_close)> state{nullptr, lua_close};
     int nativeFire = -1;
+    int taskAdvance = -1;
     struct Thread { int ref=-1; lua_State* state=nullptr; };
     std::map<std::uint64_t, Thread> threads;
     bool valid = false;
@@ -376,6 +378,12 @@ struct RuntimeSession::Impl {
             }
         }
         lua_unref(L, heartbeatRef);
+        const auto taskCode = Luau::compile(taskDispatchSource);
+        if (luau_load(L, "=engine-task", taskCode.data(), taskCode.size(), 0) != 0 ||
+            lua_pcall(L, 0, 2, 0) != 0) { state.reset(); return; }
+        taskAdvance = lua_ref(L, -1);
+        lua_pop(L, 1);
+        lua_setglobal(L, "task");
         luaL_sandbox(L);
         luaL_sandboxthread(L);
         lua_callbacks(L)->userdata = &budget;
@@ -431,9 +439,13 @@ ExecutionResult RuntimeSession::emit(double value) {
     p.memory.denied=false;
     auto* L=p.state.get();
     lua_settop(L,0);
+    lua_getref(L,p.taskAdvance);
+    int status=lua_pcall(L,0,0,0);
+    if(status==0 && !p.budget.exhausted) {
     lua_getref(L,p.nativeFire);
     lua_pushnumber(L,value);
-    int status=lua_pcall(L,1,0,0);
+    status=lua_pcall(L,1,0,0);
+    }
     if(status==0 && p.budget.exhausted) status=LUA_ERRRUN;
     result.status=status;
     result.category=status==0?"ok":status==LUA_ERRMEM?(p.memory.denied?"memory_quota":"memory_error"):p.budget.exhausted?"execution_budget":"runtime_error";
