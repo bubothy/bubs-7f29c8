@@ -17,5 +17,8 @@ int main(){
     if(!model.destroy(*floor)||!model.setProperty(*w,"Gravity",0.0)||!bridge.step()) return 6;
     if(!model.setProperty(*box,"Position",V{0,10,0})||!bridge.step()) return 7;
     if(std::abs(model.get(*box)->part.position.y-10)>0.01) return 8;
+    if(!model.setProperty(*box,"CanCollide",false)||!model.setProperty(*w,"Gravity",196.2)) return 9;
+    for(int i=0;i<6;++i) if(!bridge.step()) return 10;
+    if(model.get(*box)->part.position.y>=9.5) return 11;
     return 0;
 }
