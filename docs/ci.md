@@ -26,6 +26,10 @@ The pipeline retains up to 20 build records and artifacts from up to 10 builds.
    periodic indexing in Jenkins. Run an initial scan and check for successful
    Linux and Windows stages, a test report, and both packages in the build artifacts.
 
+To use Jenkins as a GitHub merge gate, give the GitHub Branch Source credential
+permission to publish commit statuses. After Jenkins reports a status on a pull
+request, select that status as a required check in the repository's branch rules.
+
 ## Run the same checks locally
 
 ```sh
