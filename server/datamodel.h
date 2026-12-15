@@ -18,6 +18,7 @@ public:
     struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
     using Property=std::variant<std::string,bool,double,Vector3,Color3>;
     struct PartProperties {
+        Vector3 pendingImpulse{};
         Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0}, orientation{0,0,0};
         std::string collisionGroup="Default";
         Color3 color{0.64,0.64,0.64};
@@ -151,6 +152,7 @@ public:
         }
         if(key=="Anchored"||key=="CanCollide"||key=="CanQuery") {
             auto v=std::get_if<bool>(&value); if(!v) return false;
+            if(key=="Anchored" && *v) p.pendingImpulse={};
             (key=="Anchored"?p.anchored:key=="CanQuery"?p.canQuery:p.canCollide)=*v; return true;
         }
         if(key=="Transparency"||key=="Reflectance") {
@@ -159,6 +161,38 @@ public:
         }
         return false;
     }
+    bool applyImpulse(Id id,Vector3 impulse) {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end() || it->second.kind!=Kind::part) return false;
+        auto& p=it->second.part;
+        if(p.anchored) return true;
+        auto& v=p.pendingImpulse;
+        Vector3 sum{v.x+impulse.x,v.y+impulse.y,v.z+impulse.z};
+        if(!(std::abs(sum.x)<=1e12 && std::abs(sum.y)<=1e12 && std::abs(sum.z)<=1e12)) return false;
+        v=sum;
+        return true;
+    }
+    Vector3 takeImpulse(Id id) {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end()) return {};
+        auto result=it->second.part.pendingImpulse;
+        it->second.part.pendingImpulse={};
+        return result;
+    }
+    unsigned collisionRevision() const { return revision_; }
+    bool collisionAllowed(unsigned a,unsigned b) const {
+        return a<32 && b<32 && !disabled_[a][b];
+    }
+    bool configureCollision(std::string_view a,std::string_view b,bool enabled) {
+        auto x=collisionGroupId(a), y=collisionGroupId(b);
+        if(!x || !y) return false;
+        if(collisionAllowed(*x,*y)!=enabled) {
+            disabled_[*x][*y]=disabled_[*y][*x]=!enabled;
+            ++revision_;
+        }
+        return true;
+    }
+    const auto& collisionGroups() const { return collisionGroups_; }
     bool registerCollisionGroup(std::string_view name) {
         if(name.empty() || name.size()>100 || name.find('\0')!=std::string_view::npos || collisionGroups_.size()>=32) return false;
         return collisionGroups_.emplace(std::string(name),static_cast<unsigned>(collisionGroups_.size())).second;
@@ -213,6 +247,8 @@ public:
         return true;
     }
 private:
+    unsigned revision_=0;
+    bool disabled_[32][32]{};
     std::map<std::string,unsigned> collisionGroups_{{"Default",0}};
     double gravity_=196.2;
     std::size_t capacity_;

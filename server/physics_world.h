@@ -1,6 +1,7 @@
 #pragma once
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
+#include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Core/JobSystemThreadPool.h>
@@ -53,6 +54,16 @@ class PhysicsWorld {
     JPH::JobSystemThreadPool jobs_{JPH::cMaxPhysicsJobs,JPH::cMaxPhysicsBarriers,0};
     JPH::PhysicsSystem system_;
     std::vector<JPH::BodyID> bodies_;
+    struct Weld { JPH::BodyID a,b; JPH::Ref<JPH::TwoBodyConstraint> joint; };
+    std::vector<Weld> welds_;
+    void releaseWelds(JPH::BodyID id) {
+        std::erase_if(welds_,[&](const Weld& w) {
+            if(w.a!=id && w.b!=id) return false;
+            system_.GetBodyInterface().ActivateConstraint(w.joint);
+            system_.RemoveConstraint(w.joint);
+            return true;
+        });
+    }
 public:
     explicit PhysicsWorld(PhysicsLibrary&) {
         bodies_.reserve(256);
@@ -63,7 +74,7 @@ public:
     PhysicsWorld& operator=(const PhysicsWorld&)=delete;
     ~PhysicsWorld() {
         auto& bi=system_.GetBodyInterface();
-        for(auto id:bodies_) { bi.RemoveBody(id); bi.DestroyBody(id); }
+        for(auto id:bodies_) { releaseWelds(id); bi.RemoveBody(id); bi.DestroyBody(id); }
     }
     std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0) {
         if(group>=32 || bodies_.size()>=256) return {};
@@ -83,14 +94,55 @@ public:
         if(a>=32 || b>=32 || !bodies_.empty()) return false;
         pair_.allowed[a][b]=pair_.allowed[b][a]=enabled; return true;
     }
+    // Lock the current relative transform. Body removal also removes its joints.
+    bool weld(JPH::BodyID a,JPH::BodyID b) {
+        auto owns=[&](auto id){ return std::find(bodies_.begin(),bodies_.end(),id)!=bodies_.end(); };
+        if(a==b || !owns(a) || !owns(b)) return false;
+        for(const auto& w:welds_)
+            if((a==w.a && b==w.b) || (a==w.b && b==w.a)) return true;
+        if(welds_.size()>=256) return false;
+        auto& bi=system_.GetBodyInterface();
+        if(bi.GetMotionType(a)==JPH::EMotionType::Static && bi.GetMotionType(b)==JPH::EMotionType::Static)
+            return false;
+        JPH::FixedConstraintSettings settings;
+        settings.mAutoDetectPoint=true;
+        auto joint=bi.CreateConstraint(&settings,a,b);
+        if(!joint) return false;
+        welds_.push_back({a,b,joint});
+        system_.AddConstraint(joint);
+        bi.ActivateConstraint(joint);
+        return true;
+    }
+    bool unweld(JPH::BodyID a,JPH::BodyID b) {
+        for(auto it=welds_.begin();it!=welds_.end();++it) {
+            if((a==it->a && b==it->b) || (a==it->b && b==it->a)) {
+                system_.GetBodyInterface().ActivateConstraint(it->joint);
+                system_.RemoveConstraint(it->joint);
+                welds_.erase(it);
+                return true;
+            }
+        }
+        return false;
+    }
     bool remove(JPH::BodyID id) {
         auto it=std::find(bodies_.begin(),bodies_.end(),id);
         if(it==bodies_.end()) return false;
+        releaseWelds(id);
         auto& bi=system_.GetBodyInterface(); bi.RemoveBody(id); bi.DestroyBody(id); bodies_.erase(it); return true;
     }
     bool gravity(double g) {
         if(!std::isfinite(g)||std::abs(g)>10000) return false;
         system_.SetGravity(JPH::Vec3(0,static_cast<float>(-g),0)); return true;
+    }
+    bool applyLoads(JPH::BodyID id,JPH::Vec3 impulse,JPH::Vec3 force) {
+        if(std::find(bodies_.begin(),bodies_.end(),id)==bodies_.end()) return false;
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(impulse[i]) || !std::isfinite(force[i])) return false;
+        auto& bi=system_.GetBodyInterface();
+        if(bi.GetMotionType(id)!=JPH::EMotionType::Dynamic) return false;
+        if(!impulse.IsNearZero(0.0f)) bi.AddImpulse(id,impulse);
+        if(!force.IsNearZero(0.0f)) bi.AddForce(id,force);
+        return true;
     }
     bool velocity(JPH::BodyID id,JPH::Vec3 v) {
         for(auto own:bodies_) if(own==id) {

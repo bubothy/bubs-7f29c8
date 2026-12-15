@@ -28,8 +28,14 @@ public:
         return true;
     }
     bool detach(JobManager::Id id) { return std::erase(ids_,id)!=0; }
-    struct Report { unsigned steps=0; std::size_t delivered=0, failed=0; double droppedSeconds=0; std::vector<TaskQueue::Id> ready; std::size_t resumed=0, resumeRejected=0, resumeFailed=0; };
+    struct Report { unsigned steps=0; std::size_t delivered=0, failed=0; double droppedSeconds=0; std::vector<TaskQueue::Id> ready; std::size_t resumed=0, resumeRejected=0, resumeFailed=0, simulationFailed=0; };
     std::optional<Report> advance(double seconds) {
+        return advance(seconds, [](JobManager::Id, DataModel&) { return true; });
+    }
+    // Host-owned simulation runs after coroutine resumes, before each job's
+    // frame listeners. The callback must not mutate the clock or job registry.
+    template<class Simulate>
+    std::optional<Report> advance(double seconds, Simulate&& simulate) {
         if (!std::isfinite(seconds)||seconds<0||seconds>60||jobs_.closed()) return {};
         Report report;
         accumulator_+=seconds;
@@ -50,6 +56,13 @@ public:
                 else ++report.resumed;
             }
             for(auto it=ids_.begin();it!=ids_.end();) {
+                auto* world=jobs_.world(*it);
+                if(!world) { it=ids_.erase(it); continue; }
+                if(!simulate(*it,*world)) {
+                    ++report.simulationFailed;
+                    it=ids_.erase(it);
+                    continue;
+                }
                 auto result=jobs_.emit(*it,step);
                 if(!result) { it=ids_.erase(it); continue; }
                 if(result->status!=0||!result->accountingOk) { ++report.failed; it=ids_.erase(it); }

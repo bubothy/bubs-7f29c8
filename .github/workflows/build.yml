@@ -29,23 +29,32 @@ jobs:
         with:
           path: .ci-deps/luau-src
           key: luau-source-${{ runner.os }}-${{ hashFiles('cmake/LuauRevision.cmake') }}
-      - name: Configure CMake with verified local Luau source
+      - name: Cache pinned Jolt source
+        uses: actions/cache@v4
+        with:
+          path: .ci-deps/jolt-src
+          key: jolt-source-${{ runner.os }}-${{ hashFiles('cmake/JoltRevision.cmake') }}
+      - name: Configure CMake with verified dependency sources
         shell: bash
         env:
           SCCACHE_GHA_ENABLED: "true"
         run: |
           set -euo pipefail
           mkdir -p ci-diagnostics
-          revision=$(sed -n 's/^set(RCC_LUAU_REVISION \([0-9a-f]*\))$/\1/p' cmake/LuauRevision.cmake)
-          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
           args=()
-          if [ -d .ci-deps/luau-src/.git ] && [ "$(git -C .ci-deps/luau-src rev-parse HEAD)" = "$revision" ] && [ -z "$(git -C .ci-deps/luau-src status --porcelain --untracked-files=all)" ]; then
-            echo "Using cached Luau checkout at $revision"
-            args+=("-DFETCHCONTENT_SOURCE_DIR_LUAU=$PWD/.ci-deps/luau-src")
-          else
-            echo "Using normal pinned FetchContent resolution"
-            rm -rf .ci-deps/luau-src
-          fi
+          for dep in Luau Jolt; do
+            upper=${dep^^}
+            path=".ci-deps/${dep,,}-src"
+            revision=$(awk -v key="set(RCC_${upper}_REVISION" '$1==key {sub(/\)$/, "", $2); print $2}' "cmake/${dep}Revision.cmake")
+            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+            if [ -d "$path/.git" ] && [ "$(git -C "$path" rev-parse HEAD)" = "$revision" ] && [ -z "$(git -C "$path" status --porcelain --untracked-files=all)" ]; then
+              echo "Using cached $dep at $revision"
+              args+=("-DFETCHCONTENT_SOURCE_DIR_${upper}=$PWD/$path")
+            else
+              echo "Resolving pinned $dep with FetchContent"
+              rm -rf "$path"
+            fi
+          done
           if [ "$RUNNER_OS" = "Windows" ]; then
             args+=("-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_C_COMPILER=cl.exe")
           fi
