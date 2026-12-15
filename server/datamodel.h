@@ -20,7 +20,7 @@ public:
     struct PartProperties {
         Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0}, orientation{0,0,0};
         Color3 color{0.64,0.64,0.64};
-        bool anchored=false, canCollide=true;
+        bool anchored=false, canCollide=true, canQuery=true;
         double transparency=0, reflectance=0;
     };
     struct Instance {
@@ -100,6 +100,7 @@ public:
         if(key=="Color") return Property{p.color};
         if(key=="Anchored") return Property{p.anchored};
         if(key=="CanCollide") return Property{p.canCollide};
+        if(key=="CanQuery") return Property{p.canQuery};
         if(key=="Transparency") return Property{p.transparency};
         if(key=="Reflectance") return Property{p.reflectance};
         return {};
@@ -141,9 +142,9 @@ public:
             if(!v||!unit(v->r)||!unit(v->g)||!unit(v->b)) return false;
             p.color=*v; return true;
         }
-        if(key=="Anchored"||key=="CanCollide") {
+        if(key=="Anchored"||key=="CanCollide"||key=="CanQuery") {
             auto v=std::get_if<bool>(&value); if(!v) return false;
-            (key=="Anchored"?p.anchored:p.canCollide)=*v; return true;
+            (key=="Anchored"?p.anchored:key=="CanQuery"?p.canQuery:p.canCollide)=*v; return true;
         }
         if(key=="Transparency"||key=="Reflectance") {
             auto v=std::get_if<double>(&value); if(!v||!unit(*v)) return false;
