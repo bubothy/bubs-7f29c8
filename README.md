@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.5.5-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.6-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -69,3 +69,5 @@ Host-driven Workspace physics bridge synchronizes collidable box parts and suppo
 Noncollidable box parts now remain simulated under gravity, using a dedicated noncontact collision layer. CanTouch and CanQuery are not implemented; changing collision state still rebuilds bodies.
 
 Single-body AssemblyLinearVelocity is now synchronized and retained across body rebuilds. Welded assemblies, anchored surface velocity and angular velocity remain unsupported. Velocity input is bounded to +/-10000 per axis.
+
+Single-body AssemblyAngularVelocity now synchronizes in radians per second and survives body rebuilds. Orientation itself is not yet synchronized; rebuilds still reset rotation. Full welded assemblies remain pending.

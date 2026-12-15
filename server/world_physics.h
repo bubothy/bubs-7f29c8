@@ -30,10 +30,15 @@ public:
                 JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide);
             if(!body) return false;
             if(!p.anchored && !physics_.velocity(*body,JPH::Vec3(p.velocity.x,p.velocity.y,p.velocity.z))) { physics_.remove(*body); return false; }
+            if(!p.anchored && !physics_.angularVelocity(*body,JPH::Vec3(p.angularVelocity.x,p.angularVelocity.y,p.angularVelocity.z))) { physics_.remove(*body); return false; }
             entries_.emplace(id,Entry{*body,p});
         }
         for(auto& [id,e]:entries_) {
             auto n=model_.get(id);
+            if(!e.last.anchored && n->part.angularVelocity!=e.last.angularVelocity) {
+                auto v=n->part.angularVelocity;
+                if(!physics_.angularVelocity(e.body,JPH::Vec3(v.x,v.y,v.z))) return false;
+            }
             if(!e.last.anchored && n->part.velocity!=e.last.velocity) {
                 auto v=n->part.velocity;
                 if(!physics_.velocity(e.body,JPH::Vec3(v.x,v.y,v.z))) return false;
@@ -52,6 +57,11 @@ public:
             DataModel::Vector3 speed{vel->GetX(),vel->GetY(),vel->GetZ()};
             if(!model_.setProperty(id,"AssemblyLinearVelocity",speed)) return false;
             e.last.velocity=speed;
+            auto angular=physics_.angularVelocity(e.body);
+            if(!angular) return false;
+            DataModel::Vector3 spin{angular->GetX(),angular->GetY(),angular->GetZ()};
+            if(!model_.setProperty(id,"AssemblyAngularVelocity",spin)) return false;
+            e.last.angularVelocity=spin;
         }
         return true;
     }

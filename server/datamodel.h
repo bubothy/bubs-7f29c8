@@ -18,7 +18,7 @@ public:
     struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
     using Property=std::variant<std::string,bool,double,Vector3,Color3>;
     struct PartProperties {
-        Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0};
+        Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0};
         Color3 color{0.64,0.64,0.64};
         bool anchored=false, canCollide=true;
         double transparency=0, reflectance=0;
@@ -94,6 +94,7 @@ public:
         const auto& p=n.part;
         if(key=="Position") return Property{p.position};
         if(key=="AssemblyLinearVelocity") return Property{p.velocity};
+        if(key=="AssemblyAngularVelocity") return Property{p.angularVelocity};
         if(key=="Size") return Property{p.size};
         if(key=="Color") return Property{p.color};
         if(key=="Anchored") return Property{p.anchored};
@@ -120,15 +121,15 @@ public:
         if(n.kind!=Kind::part) return false;
         auto& p=n.part;
         auto unit=[](double v){return std::isfinite(v)&&v>=0&&v<=1;};
-        if(key=="Position" || key=="Size" || key=="AssemblyLinearVelocity") {
+        if(key=="Position" || key=="Size" || key=="AssemblyLinearVelocity" || key=="AssemblyAngularVelocity") {
             auto v=std::get_if<Vector3>(&value);
             if(!v || !std::isfinite(v->x)||!std::isfinite(v->y)||!std::isfinite(v->z)) return false;
             if(key=="Size") {
                 if(v->x<=0||v->y<=0||v->z<=0) return false;
                 p.size=*v;
-            } else if(key=="AssemblyLinearVelocity") {
+            } else if(key=="AssemblyLinearVelocity" || key=="AssemblyAngularVelocity") {
                 if(std::abs(v->x)>10000||std::abs(v->y)>10000||std::abs(v->z)>10000) return false;
-                p.velocity=*v;
+                (key=="AssemblyLinearVelocity"?p.velocity:p.angularVelocity)=*v;
             } else p.position=*v;
             return true;
         }
