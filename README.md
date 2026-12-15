@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.5.6-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.7-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -71,3 +71,5 @@ Noncollidable box parts now remain simulated under gravity, using a dedicated no
 Single-body AssemblyLinearVelocity is now synchronized and retained across body rebuilds. Welded assemblies, anchored surface velocity and angular velocity remain unsupported. Velocity input is bounded to +/-10000 per axis.
 
 Single-body AssemblyAngularVelocity now synchronizes in radians per second and survives body rebuilds. Orientation itself is not yet synchronized; rebuilds still reset rotation. Full welded assemblies remain pending.
+
+Orientation now uses Jolt Euler conversion in degrees, synchronizes dynamic rotation, and preserves orientation on body rebuild. Roblox-specific YXZ ordering and CFrame compatibility require further work.

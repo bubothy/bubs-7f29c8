@@ -57,14 +57,14 @@ public:
         auto& bi=system_.GetBodyInterface();
         for(auto id:bodies_) { bi.RemoveBody(id); bi.DestroyBody(id); }
     }
-    std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true) {
+    std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity()) {
         if(bodies_.size()>=256) return {};
         for(int i=0;i<3;++i)
             if(!std::isfinite(position[i]) || std::abs(position[i])>100000 || !std::isfinite(half[i]) || half[i]<0.05f || half[i]>10000) return {};
         JPH::BoxShapeSettings shape(half,0.02f);
         auto result=shape.Create();
         if(result.HasError()) return {};
-        JPH::BodyCreationSettings settings(result.Get(),position,JPH::Quat::sIdentity(),anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,collide?(anchored?0:1):2);
+        JPH::BodyCreationSettings settings(result.Get(),position,rotation,anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,collide?(anchored?0:1):2);
         auto id=system_.GetBodyInterface().CreateAndAddBody(settings,anchored?JPH::EActivation::DontActivate:JPH::EActivation::Activate);
         if(id.IsInvalid()) return {};
         bodies_.push_back(id);
@@ -101,6 +101,10 @@ public:
     }
     std::optional<JPH::Vec3> angularVelocity(JPH::BodyID id) {
         for(auto own:bodies_) if(own==id) return system_.GetBodyInterface().GetAngularVelocity(id);
+        return {};
+    }
+    std::optional<JPH::Quat> rotation(JPH::BodyID id) {
+        for(auto own:bodies_) if(own==id) return system_.GetBodyInterface().GetRotation(id);
         return {};
     }
     bool step() { return system_.Update(1.0f/60.0f,1,&temp_,&jobs_)==JPH::EPhysicsUpdateError::None; }
