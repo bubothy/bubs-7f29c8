@@ -1,5 +1,41 @@
 # Phase 5 physics
 
+## Dynamics in v0.5.20-alpha
+
+### Assembly inertia and load response
+
+Each welded component has a mass-weighted center and a symmetric world inertia tensor. The engine rotates each box's principal moments into world space and adds the parallel-axis contribution. It sums pending center and angular impulses, solves for one change in spin using an LDLᵀ factorization, then gives each member its share of translation, orbital motion and spin. An anchored member absorbs queued impulses. The solver uses the same tensor for angular movers, offset alignment and axial spring response. Fixed joints still connect distinct Jolt contact bodies. This does not provide compound-body contact resolution or exact gyroscopic dynamics.
+
+### Movers
+
+LinearVelocity supports Vector, Line and Plane modes through Enum.VelocityConstraintMode. Projection leaves uncontrolled axes free. The plane uses a normalized primary axis and a perpendicularized secondary axis. Parallel tangents produce no drive. Vector2.new supplies PlaneVelocity and MaxPlanarAxesForce with X, Y, Magnitude and equality.
+
+```lua
+local part = Instance.new("Part", workspace)
+local mover = Instance.new("LinearVelocity", part)
+mover.Attachment0 = Instance.new("Attachment", part)
+mover.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+mover.PrimaryTangentAxis = Vector3.new(1, 0, 0)
+mover.SecondaryTangentAxis = Vector3.new(0, 0, 1)
+mover.PlaneVelocity = Vector2.new(8, 3)
+mover.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+mover.MaxPlanarAxesForce = Vector2.new(60000, 120000)
+```
+
+Line uses MaxForce. Vector and Plane also accept per-axis caps. AlignPosition supports MaxAxesForce, ForceRelativeTo and ApplyAtCenterOfMass. Two-attachment AlignPosition and AlignOrientation accept ReactionForceEnabled and ReactionTorqueEnabled respectively. AngularVelocity reactions require RelativeTo set to Attachment1. Dynamic partners receive opposite loads. Static supports absorb the reaction. Duplicate reactions within one welded component are skipped. RigidityEnabled uses one-tick tracking with finite safety caps. It remains an approximation. ForceLimitsEnabled=false also retains a host cap of 10¹².
+
+### Contact and sleep lifecycle
+
+After each successful fixed step the host reads Jolt's contact cache, keeps resting pairs whose inactive body IDs are unchanged, and publishes a sorted part-ID snapshot. Noncollidable parts act as sensors and retain collision group and pair filtering. Both parts must have CanTouch enabled. GetTouchingParts reads the last published snapshot. Contact detection is discrete and the pair scan is quadratic at the 256-body limit.
+
+The VM compares snapshots and dispatches TouchEnded before Touched, then scheduled tasks and heartbeat. The connect-only signals receive the other part. Events share the frame interrupt budget. Removed endpoints are skipped and their connections close on the next emit. Toggling CanTouch can end or restart a reported contact without moving either part. Direct native steps without intervening VM emissions coalesce. The standard EngineClock path emits once per simulated tick.
+
+Sleeping (read-only), AllowSleep and WakeUp() are experimental engine extensions. Sleeping reflects Jolt activity after writeback. Anchored parts report false. Dynamic sensors stay active under Jolt's sensor policy. Gravity changes, queued impulses, explicit wake requests and lost supports wake affected bodies. Disabling AllowSleep keeps a dynamic body active. Rebuilding the world can wake unrelated components.
+
+### Verification targets
+
+The inertia regression checks a rotated unequal-mass pair and momentum reconstruction. Two unit cubes at ±2 studs with 5000 angular impulse units about Z should spin at 0.6 ± 0.01 rad/s. Mover regressions exercise projections, independent limits and reaction balance. Contact regressions verify one start across 180 ticks, support removal, sleep controls, disconnects, a nonblocking sensor crossing and impulse wake. These are independent engine tests. Platform equivalence remains unmeasured.
+
 ## Frames and mechanisms in v0.5.19-alpha
 
 ### Transform convention
@@ -43,7 +79,7 @@ The host still supplies the EngineClock simulation callback. Each tick resolves 
 | LinearVelocity and AngularVelocity | Per-tick velocity feedback with scalar MaxForce or MaxTorque. |
 | AlignPosition and AlignOrientation | OneAttachment world target or TwoAttachment tracking. Speed and load limits plus proportional response. |
 
-Vector force and velocity targets can be relative to World, Attachment0 or Attachment1. Movers act on the first body. Reaction loads, per-axis limits, line/plane velocity modes, rigidity modes, detailed assembly inertia and native Roblox tuning remain open. Response is capped at 30 per second for stability. Zero-width hinges use a small nonzero interval. The spring approximation uses translational inverse mass, excluding rotational effective mass. Neither the new API surface nor these regression targets establish full platform parity.
+Vector force and velocity targets can be relative to World, Attachment0 or Attachment1. The v0.5.20-alpha section above extends the original one-sided mover controls. Nonrigid response is capped at 30 per second for stability. Zero-width hinges use a small nonzero interval. Neither the new API surface nor these regression targets establish full platform parity.
 
 ### Regression targets
 
@@ -74,7 +110,7 @@ Queries see the current graph immediately. Before the next host-driven tick, Wor
 
 ### Limits and verification
 
-These are constrained box bodies. They do not share a single inertia tensor. Multiple anchors stay in one logical component. Root selection omits massless parts and legacy size heuristics. Rebuilding bodies recaptures current relative poses and can wake unrelated bodies. Direct host weld pairs participate in the solver only. Use instance constraints for script-visible topology. Streaming and network ownership remain open. See v0.5.19-alpha for attachment-based constraints. Graph queries scan the registry and pair filtering can cost quadratic time at the 256-body cap.
+These are constrained box bodies. The shared tensor for impulses and controllers was added in v0.5.20-alpha. Multiple anchors stay in one logical component. Root selection omits massless parts and legacy size heuristics. Rebuilding bodies recaptures current relative poses and can wake unrelated bodies. Direct host weld pairs participate in the solver only. Use instance constraints for script-visible topology. Streaming and network ownership remain open. See v0.5.19-alpha for attachment-based constraints. Graph queries scan the registry and pair filtering can cost quadratic time at the 256-body cap.
 
 The luau_assemblies CTest drives real Luau jobs through the 60 Hz clock. It checks cyclic and duplicate links, root precedence, failed writes, reparenting, release, destruction, collision exclusion and restoration, and angular impulse response. With gravity disabled, three 1000-unit boxes receiving a 3000-unit center impulse move 0.1 ± 0.002 studs in six ticks. These are engine regression targets, pending independent platform comparison.
 

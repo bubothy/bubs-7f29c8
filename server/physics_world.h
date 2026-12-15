@@ -37,6 +37,7 @@ public:
 };
 class PhysicsWorld {
     friend class MechanismSolver;
+    friend class ContactTracker;
     struct Broad final : JPH::BroadPhaseLayerInterface {
         JPH::uint GetNumBroadPhaseLayers() const override { return 3; }
         JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer l) const override { return JPH::BroadPhaseLayer(static_cast<JPH::uint8>(l%3)); }
@@ -85,7 +86,9 @@ public:
         JPH::BoxShapeSettings shape(half,0.02f);
         auto result=shape.Create();
         if(result.HasError()) return {};
-        JPH::BodyCreationSettings settings(result.Get(),position,rotation,anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,static_cast<JPH::ObjectLayer>(group*3+(collide?(anchored?0:1):2)));
+        JPH::BodyCreationSettings settings(result.Get(),position,rotation,anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,static_cast<JPH::ObjectLayer>(group*3+(anchored?0:1)));
+        // Sensors participate in pair filtering but never resolve contacts.
+        settings.mIsSensor=!collide;
         auto id=system_.GetBodyInterface().CreateAndAddBody(settings,anchored?JPH::EActivation::DontActivate:JPH::EActivation::Activate);
         if(id.IsInvalid()) return {};
         bodies_.push_back(id);
@@ -142,7 +145,14 @@ public:
     }
     bool gravity(double g) {
         if(!std::isfinite(g)||std::abs(g)>10000) return false;
-        system_.SetGravity(JPH::Vec3(0,static_cast<float>(-g),0)); return true;
+        auto next=JPH::Vec3(0,static_cast<float>(-g),0);
+        if(system_.GetGravity()!=next) {
+            system_.SetGravity(next);
+            auto& bi=system_.GetBodyInterface();
+            for(auto body:bodies_) if(bi.GetMotionType(body)==JPH::EMotionType::Dynamic)
+                bi.ActivateBody(body);
+        }
+        return true;
     }
     bool applyLoads(JPH::BodyID id,JPH::Vec3 impulse,JPH::Vec3 force,JPH::Vec3 angular=JPH::Vec3::sZero()) {
         if(std::find(bodies_.begin(),bodies_.end(),id)==bodies_.end()) return false;

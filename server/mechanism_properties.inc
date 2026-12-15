@@ -20,6 +20,7 @@ static const ScalarField* scalarField(const Mechanism& m,std::string_view key) {
         {"SpringConstraint","Stiffness",&Mechanism::stiffness,0,1e9},
         {"SpringConstraint","Damping",&Mechanism::damping,0,1e9},
         {"SpringConstraint","MaxForce",&Mechanism::maxForce,0,1e9},
+        {"LinearVelocity","LineVelocity",&Mechanism::lineSpeed,-10000,10000},
         {"LinearVelocity","MaxForce",&Mechanism::maxForce,0,1e9},
         {"AngularVelocity","MaxTorque",&Mechanism::maxTorque,0,1e9},
         {"AlignPosition","MaxForce",&Mechanism::maxForce,0,1e9},
@@ -106,13 +107,39 @@ static bool vectorKey(const Mechanism& m,std::string_view key) {
 static bool relativeMover(const Mechanism& m) {
     return m.kind=="VectorForce" || m.kind=="LinearVelocity" || m.kind=="AngularVelocity";
 }
+static bool forceController(const Mechanism& m) {
+    return m.kind=="LinearVelocity" || m.kind=="AlignPosition";
+}
+static bool reactionKey(const Mechanism& m,std::string_view key) {
+    return (m.kind=="AlignPosition" && key=="ReactionForceEnabled") ||
+        ((m.kind=="AngularVelocity" || m.kind=="AlignOrientation") && key=="ReactionTorqueEnabled");
+}
+static bool centerKey(const Mechanism& m,std::string_view key) {
+    return (m.kind=="VectorForce" || m.kind=="AlignPosition") && key=="ApplyAtCenterOfMass";
+}
 std::optional<Property> mechanismProperty(const Instance& n,std::string_view key) const {
     const auto& m=mechanisms_.at(n.id);
     if(key=="Active") return resolve(n.id,workspaceId()).has_value();
     if(auto f=scalarField(m,key)) return m.*(f->field);
     if(vectorKey(m,key)) return m.vector;
     if(relativeMover(m) && key=="RelativeTo") return std::string(m.relativeToSecond?"Attachment1":m.relative?"Attachment0":"World");
-    if(m.kind=="VectorForce" && key=="ApplyAtCenterOfMass") return m.atCenter;
+    if(centerKey(m,key)) return m.atCenter;
+    if(reactionKey(m,key)) return m.reaction;
+    if(m.align() && key=="RigidityEnabled") return m.rigid;
+    if(forceController(m)) {
+        if(key=="MaxAxesForce") return m.axes;
+        if(key=="ForceLimitMode") return m.forceMode;
+    }
+    if(m.kind=="AlignPosition" && key=="ForceRelativeTo") return m.forceFrame;
+    if(m.kind=="LinearVelocity") {
+        if(key=="VelocityConstraintMode") return m.velocityMode;
+        if(key=="ForceLimitsEnabled") return m.forceLimits;
+        if(key=="LineDirection") return m.line;
+        if(key=="PrimaryTangentAxis") return m.primary;
+        if(key=="SecondaryTangentAxis") return m.secondary;
+        if(key=="PlaneVelocity") return m.plane;
+        if(key=="MaxPlanarAxesForce") return m.planeLimits;
+    }
     if(m.kind=="AlignPosition" && key=="Position") return m.target.p;
     if(m.kind=="AlignOrientation" && key=="CFrame") return m.target;
     if((m.align() && key=="Mode") || (m.kind=="HingeConstraint" && key=="ActuatorType")) return m.mode;
@@ -136,7 +163,10 @@ static bool setMechanism(Mechanism& m,std::string_view key,const Property& value
         return true;
     }
     if(auto v=std::get_if<bool>(&value)) {
-        if(m.kind=="VectorForce" && key=="ApplyAtCenterOfMass") m.atCenter=*v;
+        if(centerKey(m,key)) m.atCenter=*v;
+        else if(reactionKey(m,key)) m.reaction=*v;
+        else if(m.align() && key=="RigidityEnabled") m.rigid=*v;
+        else if(m.kind=="LinearVelocity" && key=="ForceLimitsEnabled") m.forceLimits=*v;
         else if((m.kind=="HingeConstraint" || m.kind=="SpringConstraint") && key=="LimitsEnabled") m.limits=*v;
         else return false;
         return true;
@@ -147,14 +177,34 @@ static bool setMechanism(Mechanism& m,std::string_view key,const Property& value
             m.relative=*s=="Attachment0";
             m.relativeToSecond=*s=="Attachment1";
         }
+        else if(forceController(m) && key=="ForceLimitMode" && (*s=="Magnitude" || *s=="PerAxis")) m.forceMode=*s;
+        else if(m.kind=="AlignPosition" && key=="ForceRelativeTo" &&
+                (*s=="World" || *s=="Attachment0" || *s=="Attachment1")) m.forceFrame=*s;
+        else if(m.kind=="LinearVelocity" && key=="VelocityConstraintMode" &&
+                (*s=="Vector" || *s=="Plane" || *s=="Line")) m.velocityMode=*s;
         else if(m.align() && key=="Mode" && (*s=="OneAttachment" || *s=="TwoAttachment")) m.mode=*s;
         else if(m.kind=="HingeConstraint" && key=="ActuatorType" &&
                 (*s=="None" || *s=="Motor" || *s=="Servo")) m.mode=*s;
         else return false;
         return true;
     }
+    if(auto v=std::get_if<V2>(&value); v && m.kind=="LinearVelocity") {
+        if(key=="PlaneVelocity" && std::abs(v->x)<=10000 && std::abs(v->y)<=10000) m.plane=*v;
+        else if(key=="MaxPlanarAxesForce" && v->x>=0 && v->x<=1e9 && v->y>=0 && v->y<=1e9) m.planeLimits=*v;
+        else return false;
+        return true;
+    }
     if(auto v=std::get_if<V3>(&value)) {
         if(vectorKey(m,key) && bounded(*v,m.kind=="VectorForce"?1e9:10000)) m.vector=*v;
+        else if(forceController(m) && key=="MaxAxesForce" && bounded(*v,1e9) &&
+                v->x>=0 && v->y>=0 && v->z>=0) m.axes=*v;
+        else if(m.kind=="LinearVelocity" && (key=="LineDirection" || key=="PrimaryTangentAxis" || key=="SecondaryTangentAxis")) {
+            auto axis=*v;
+            if(!normalize(axis)) return false;
+            if(key=="LineDirection") m.line=axis;
+            else if(key=="PrimaryTangentAxis") m.primary=axis;
+            else m.secondary=axis;
+        }
         else if(m.kind=="AlignPosition" && key=="Position" && bounded(*v,1e5)) m.target.p=*v;
         else return false;
         return true;

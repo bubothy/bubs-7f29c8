@@ -1,4 +1,5 @@
 #include <map>
+#include <cstring>
 #include "runtime.h"
 #include "script_signal.h"
 #include "task_dispatch.h"
@@ -159,7 +160,37 @@ int colorNew(lua_State* L) { if(lua_gettop(L)==0) { pushValue(L,C{0,0,0},"rcc.Co
 int colorRGB(lua_State* L) { return colorMake(L,255); }
 int colorIndex(lua_State* L) { auto c=value<C>(L,1,"rcc.Color3"); size_t n=0; const char* s=luaL_checklstring(L,2,&n); std::string_view k(s,n); if(k=="R") lua_pushnumber(L,c.r); else if(k=="G") lua_pushnumber(L,c.g); else if(k=="B") lua_pushnumber(L,c.b); else luaL_error(L,"unknown color member"); return 1; }
 int colorEq(lua_State* L) { lua_pushboolean(L,value<C>(L,1,"rcc.Color3")==value<C>(L,2,"rcc.Color3")); return 1; }
+int vector2New(lua_State* L) {
+    V2 v{};
+    if(lua_gettop(L)!=0) v={number(L,1),number(L,2)};
+    pushValue(L,v,"rcc.Vector2");
+    return 1;
+}
+int vector2Index(lua_State* L) {
+    auto v=value<V2>(L,1,"rcc.Vector2");
+    size_t n;
+    auto key=luaL_checklstring(L,2,&n);
+    auto name=std::string_view(key,n);
+    if(name=="X") lua_pushnumber(L,v.x);
+    else if(name=="Y") lua_pushnumber(L,v.y);
+    else if(name=="Magnitude") lua_pushnumber(L,std::hypot(v.x,v.y));
+    else luaL_error(L,"unknown Vector2 member");
+    return 1;
+}
+int vector2Eq(lua_State* L) {
+    lua_pushboolean(L,value<V2>(L,1,"rcc.Vector2")==value<V2>(L,2,"rcc.Vector2"));
+    return 1;
+}
 void registerValues(lua_State* L) {
+    luaL_newmetatable(L,"rcc.Vector2");
+    lua_pushstring(L,"Vector2"); lua_setfield(L,-2,"__metatable");
+    lua_pushcfunction(L,vector2Index,"vector2Index"); lua_setfield(L,-2,"__index");
+    lua_pushcfunction(L,vector2Eq,"vector2Eq"); lua_setfield(L,-2,"__eq");
+    lua_setreadonly(L,-1,true); lua_pop(L,1);
+    lua_newtable(L);
+    lua_pushcfunction(L,vector2New,"Vector2.new"); lua_setfield(L,-2,"new");
+    pushValue(L,V2{},"rcc.Vector2"); lua_setfield(L,-2,"zero");
+    lua_setreadonly(L,-1,true); lua_setglobal(L,"Vector2");
     luaL_newmetatable(L,"rcc.Vector3");
     lua_pushstring(L,"Vector3"); lua_setfield(L,-2,"__metatable");
     lua_pushcfunction(L,vectorIndex,"vectorIndex"); lua_setfield(L,-2,"__index");
@@ -201,6 +232,8 @@ void installMechanismEnums(lua_State* L) {
         lua_setreadonly(L,-1,true);
         lua_setfield(L,-2,group);
     };
+    add("VelocityConstraintMode",{"Vector","Line","Plane"});
+    add("ForceLimitMode",{"Magnitude","PerAxis"});
     add("RotationOrder",{"XYZ","XZY","YXZ","YZX","ZXY","ZYX"});
     add("ActuatorType",{"None","Motor","Servo"});
     add("ActuatorRelativeTo",{"World","Attachment0","Attachment1"});
@@ -209,6 +242,7 @@ void installMechanismEnums(lua_State* L) {
 }
 #include "frame_bindings.inc"
 #include "physics_bindings.inc"
+#include "contact_bindings.inc"
 int instanceIndex(lua_State* L) {
     auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
     size_t len=0;
@@ -217,6 +251,13 @@ int instanceIndex(lua_State* L) {
     liveHandle(L,1);
     const std::string_view method(key,len);
     if(physicsMethod(L,h,method)) return 1;
+    if((method=="Touched" || method=="TouchEnded" || method=="GetTouchingParts" || method=="WakeUp") &&
+       matchesReceiver(h,"Part")) {
+        if(method=="GetTouchingParts") lua_pushcfunction(L,touchingParts,"GetTouchingParts");
+        else if(method=="WakeUp") lua_pushcfunction(L,wakePart,"WakeUp");
+        else return touchSignal(L,h,method=="TouchEnded");
+        return 1;
+    }
     if(method=="FindFirstChild") { lua_pushcfunction(L,instanceChild,"FindFirstChild"); return 1; }
     if(method=="GetChildren") { lua_pushcfunction(L,instanceChildren,"GetChildren"); return 1; }
     if(method=="GetDescendants") { lua_pushcfunction(L,instanceDescendants,"GetDescendants"); return 1; }
@@ -296,6 +337,7 @@ int instanceIndex(lua_State* L) {
         if(auto v=std::get_if<bool>(&*p)) { lua_pushboolean(L,*v); return 1; }
         if(auto v=std::get_if<double>(&*p)) { lua_pushnumber(L,*v); return 1; }
         if(auto v=std::get_if<V>(&*p)) { pushVector(L,*v); return 1; }
+        if(auto v=std::get_if<V2>(&*p)) { pushValue(L,*v,"rcc.Vector2"); return 1; }
         if(auto v=std::get_if<Frame>(&*p)) { pushFrame(L,*v); return 1; }
         if(auto v=std::get_if<C>(&*p)) { pushValue(L,*v,"rcc.Color3"); return 1; }
     }
@@ -345,6 +387,7 @@ int instanceNewIndex(lua_State* L) {
             case LUA_TNUMBER: value=lua_tonumber(L,3); ok=true; break;
             case LUA_TUSERDATA:
                 if(hasType(L,3,"rcc.Vector3")) { value=*static_cast<V*>(lua_touserdata(L,3)); ok=true; }
+                else if(hasType(L,3,"rcc.Vector2")) { value=*static_cast<V2*>(lua_touserdata(L,3)); ok=true; }
                 else if(hasType(L,3,"rcc.CFrame")) { value=*static_cast<Frame*>(lua_touserdata(L,3)); ok=true; }
                 else if(hasType(L,3,"rcc.Color3")) { value=*static_cast<C*>(lua_touserdata(L,3)); ok=true; }
                 break;
@@ -424,6 +467,7 @@ struct RuntimeSession::Impl {
     Budget budget;
     Memory memory;
     std::unique_ptr<lua_State, decltype(&lua_close)> state{nullptr, lua_close};
+    int contactSignals = -1;
     int nativeFire = -1;
     int taskAdvance = -1;
     int playerFire[2] = {-1,-1};
@@ -480,12 +524,13 @@ struct RuntimeSession::Impl {
         if (world) {
             worldOwner=world;
             int playerPublic[2];
-            const auto playerCode=Luau::compile(R"LUA(
+            const auto instanceSignalCode=Luau::compile(R"LUA(
 local slots={}
 local nextId,count=0,0
+local closed=false
 local public={}
 function public:Connect(fn)
-    assert(self==public and type(fn)=="function" and count<128 and nextId<2147483647)
+    assert(not closed and self==public and type(fn)=="function" and count<128 and nextId<2147483647)
     nextId+=1
     local id=nextId
     slots[id]=fn
@@ -501,18 +546,23 @@ function public:Connect(fn)
     end
     return table.freeze(connection)
 end
-local function fire(player)
+local function fire(instance)
     local ids={}
     for id in pairs(slots) do table.insert(ids,id) end
     table.sort(ids)
     for _,id in ipairs(ids) do
-        if slots[id] then slots[id](player) end
+        if slots[id] then slots[id](instance) end
     end
 end
-return table.freeze(public),fire
+local function close()
+    closed=true
+    table.clear(slots)
+    count=0
+end
+return table.freeze(public),fire,close
 )LUA");
             for(int i=0;i<2;++i) {
-                if(luau_load(L,"=player-event",playerCode.data(),playerCode.size(),0)!=0 ||
+                if(luau_load(L,"=player-event",instanceSignalCode.data(),instanceSignalCode.size(),0)!=0 ||
                    lua_pcall(L,0,2,0)!=0) { state.reset(); return; }
                 playerFire[i]=lua_ref(L,-1);
                 lua_pop(L,1);
@@ -530,7 +580,10 @@ return table.freeze(public),fire
             lua_getref(L, heartbeatRef);
             lua_getref(L,playerPublic[0]);
             lua_getref(L,playerPublic[1]);
-            lua_pushcclosure(L, instanceIndex, "instanceIndex", 3);
+            lua_newtable(L);
+            contactSignals=lua_ref(L,-1);
+            if(luau_load(L,"=touch-event",instanceSignalCode.data(),instanceSignalCode.size(),0)!=0) { state.reset(); return; }
+            lua_pushcclosure(L, instanceIndex, "instanceIndex", 5);
             lua_unref(L,playerPublic[0]);
             lua_unref(L,playerPublic[1]);
             lua_setfield(L, -2, "__index");
@@ -624,8 +677,19 @@ ExecutionResult RuntimeSession::emit(double value) {
     p.memory.denied=false;
     auto* L=p.state.get();
     lua_settop(L,0);
-    lua_getref(L,p.taskAdvance);
-    int status=lua_pcall(L,0,0,0);
+    int status=0;
+    if(p.worldOwner) {
+        ContactBatch batch{p.worldOwner,p.contactSignals,p.worldOwner->takeRetiredSignals(),p.worldOwner->takeTouchEvents()};
+        if(!batch.events.empty() || !batch.retired.empty()) {
+            lua_pushcfunction(L,deliverContacts,"deliverContacts");
+            lua_pushlightuserdata(L,&batch);
+            status=lua_pcall(L,1,0,0);
+        }
+    }
+    if(status==0 && !p.budget.exhausted) {
+        lua_getref(L,p.taskAdvance);
+        status=lua_pcall(L,0,0,0);
+    }
     if(status==0 && !p.budget.exhausted) {
     lua_getref(L,p.nativeFire);
     lua_pushnumber(L,value);

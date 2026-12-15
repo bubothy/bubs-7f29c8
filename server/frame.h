@@ -3,6 +3,7 @@
 #include <numbers>
 
 namespace rcc {
+struct V2 { double x,y; bool operator==(const V2&) const=default; };
 struct V3 {
     double x,y,z;
     bool operator==(const V3&) const=default;

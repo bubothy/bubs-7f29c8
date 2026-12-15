@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 5, v0.5.19-alpha. See [physics capabilities and limitations](docs/physics.md). No game hosting or client compatibility yet.
+Phase 5, v0.5.20-alpha. See [physics capabilities and limitations](docs/physics.md). No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh

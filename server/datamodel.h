@@ -19,12 +19,13 @@ public:
     enum class Kind { root, folder, model, part, service, player, weld, noCollision, attachment, mechanism };
     using Vector3=V3;
     struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
-    using Property=std::variant<std::string,bool,double,Vector3,Color3,Frame>;
+    using Property=std::variant<std::string,bool,double,Vector3,Color3,Frame,V2>;
     struct PartProperties {
         Vector3 pendingImpulse{}, pendingAngular{};
         Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0}, orientation{0,0,0};
         std::string collisionGroup="Default";
         Color3 color{0.64,0.64,0.64};
+        bool canTouch=true,allowSleep=true,sleeping=false,wake=false;
         int rootPriority=0;
         bool anchored=false, canCollide=true, canQuery=true;
         double transparency=0, reflectance=0;
@@ -154,6 +155,42 @@ public:
         return true;
     }
     using Edges=std::set<std::pair<Id,Id>>;
+    // Coalesce host-only steps until the next VM frame. Normal EngineClock
+    // operation emits once per successful fixed step.
+    struct TouchEvent { Id receiver,other; bool ended; };
+    std::vector<TouchEvent> takeTouchEvents() {
+        std::vector<TouchEvent> result;
+        auto diff=[&](const Edges& from,const Edges& to,bool ended) {
+            for(auto [a,b]:from) if(!to.contains({a,b})) {
+                if(touchObservers_.contains(a)) result.push_back({a,b,ended});
+                if(touchObservers_.contains(b)) result.push_back({b,a,ended});
+            }
+        };
+        diff(delivered_,touches_,true);
+        diff(touches_,delivered_,false);
+        delivered_=touches_;
+        return result;
+    }
+    void observeTouches(Id id) { touchObservers_.insert(id); }
+    std::set<Id> takeRetiredSignals() {
+        std::set<Id> ids;
+        ids.swap(retiredSignals_);
+        return ids;
+    }
+    std::vector<Id> touching(Id id) const {
+        std::vector<Id> result;
+        for(auto [a,b]:touches_) {
+            if(a==id && nodes_.contains(b)) result.push_back(b);
+            if(b==id && nodes_.contains(a)) result.push_back(a);
+        }
+        return result;
+    }
+    bool wakePart(Id id) {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end() || it->second.kind!=Kind::part) return false;
+        it->second.part.wake=true;
+        return true;
+    }
     struct Topology {
         Edges welded,excluded;
         bool operator==(const Topology&) const = default;
@@ -250,6 +287,9 @@ public:
         if(key=="Anchored") return Property{p.anchored};
         if(key=="CanCollide") return Property{p.canCollide};
         if(key=="CanQuery") return Property{p.canQuery};
+        if(key=="CanTouch") return Property{p.canTouch};
+        if(key=="AllowSleep") return Property{p.allowSleep};
+        if(key=="Sleeping") return Property{p.sleeping};
         if(key=="Transparency") return Property{p.transparency};
         if(key=="Reflectance") return Property{p.reflectance};
         return {};
@@ -316,6 +356,12 @@ public:
             auto v=std::get_if<Color3>(&value);
             if(!v||!unit(v->r)||!unit(v->g)||!unit(v->b)) return false;
             p.color=*v; return true;
+        }
+        if(key=="CanTouch" || key=="AllowSleep") {
+            auto v=std::get_if<bool>(&value);
+            if(!v) return false;
+            (key=="CanTouch"?p.canTouch:p.allowSleep)=*v;
+            return true;
         }
         if(key=="Anchored"||key=="CanCollide"||key=="CanQuery") {
             auto v=std::get_if<bool>(&value); if(!v) return false;
@@ -426,7 +472,16 @@ public:
 private:
 #include "mechanism_properties.inc"
     std::map<Id,Mechanism> mechanisms_;
-    void eraseNode(Id id) { mechanisms_.erase(id); nodes_.erase(id); }
+    friend class ContactTracker;
+    PartProperties& physicsState(Id id) { return nodes_.at(id).part; }
+    Edges touches_,delivered_;
+    std::set<Id> touchObservers_,retiredSignals_;
+    void recordTouches(Edges pairs) { touches_=std::move(pairs); }
+    void eraseNode(Id id) {
+        if(touchObservers_.erase(id)) retiredSignals_.insert(id);
+        mechanisms_.erase(id);
+        nodes_.erase(id);
+    }
     unsigned revision_=0;
     bool disabled_[32][32]{};
     std::map<std::string,unsigned> collisionGroups_{{"Default",0}};
