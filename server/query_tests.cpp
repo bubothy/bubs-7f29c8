@@ -1,5 +1,7 @@
 #include "job_manager.h"
 #include <iostream>
+#include <algorithm>
+#include <string>
 
 int main() {
     rcc::JobManager jobs(2);
@@ -8,7 +10,14 @@ int main() {
     auto check=[&](auto id,const char* label,const char* script) {
         auto result=jobs.execute(id,script);
         if(result && !result->status && result->number==1 && result->accountingOk) return true;
-        std::cerr<<label<<" failed\n";
+        std::cerr<<label<<" failed";
+        if(result) {
+            std::cerr<<": category="<<result->category<<" status="<<result->status
+                     <<" remaining="<<result->remaining<<" accounting="<<result->accountingOk
+                     <<" vmBytes="<<result->vmBytes;
+            if(result->number) std::cerr<<" result="<<*result->number;
+        } else std::cerr<<": no execution result";
+        std::cerr<<"\n";
         return false;
     };
     if(!check(*job,"setup",R"(
@@ -107,11 +116,21 @@ int main() {
         assert(ps:CollisionGroupsAreCollidable("Reused","Default"))
         assert(#ps:GetRegisteredCollisionGroups()==3)
         assert(not pcall(ps.UnregisterCollisionGroup,ps,"Renamed"))
-        -- Exhaust and recycle the registry without disturbing surviving rules.
+        return 1
+    )")) return 8;
+    // Keep each execution within the normal production interrupt budget.
+    for(int start=1;start<=29;start+=5) {
+        std::string script="for i="+std::to_string(start)+","+std::to_string(std::min(start+4,29))+
+            " do ps:RegisterCollisionGroup('Capacity'..i) end return 1";
+        if(!check(*job,"registry fill",script.c_str())) return 9;
+    }
+    if(!check(*job,"registry capacity",R"(
         ps:CollisionGroupSetCollidable("Ghost","Reused",false)
-        for i=1,29 do ps:RegisterCollisionGroup("Capacity"..i) end
         assert(#ps:GetRegisteredCollisionGroups()==32)
         assert(not pcall(ps.RegisterCollisionGroup,ps,"Overflow"))
+        return 1
+    )")) return 10;
+    if(!check(*job,"registry recycling",R"(
         ps:CollisionGroupSetCollidable("Capacity15","Ghost",false)
         ps:UnregisterCollisionGroup("Capacity15")
         assert(#ps:GetRegisteredCollisionGroups()==31)
@@ -119,11 +138,14 @@ int main() {
         assert(#ps:GetRegisteredCollisionGroups()==32)
         assert(ps:CollisionGroupsAreCollidable("Replacement","Ghost"))
         assert(not ps:CollisionGroupsAreCollidable("Ghost","Reused"))
+        return 1
+    )")) return 11;
+    if(!check(*job,"registry duplicate rename",R"(
         assert(not pcall(ps.RenameCollisionGroup,ps,"Replacement","Ghost"))
         assert(ps:IsCollisionGroupRegistered("Replacement"))
         assert(ps:IsCollisionGroupRegistered("Ghost"))
         return 1
-    )")) return 8;
+    )")) return 12;
     return check(*other,"job isolation",R"(
         assert(not game:GetService("PhysicsService"):IsCollisionGroupRegistered("Ghost"))
         return 1
