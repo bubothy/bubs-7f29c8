@@ -418,7 +418,39 @@ public:
     const auto& collisionGroups() const { return collisionGroups_; }
     bool registerCollisionGroup(std::string_view name) {
         if(name.empty() || name.size()>100 || name.find('\0')!=std::string_view::npos || collisionGroups_.size()>=32) return false;
-        return collisionGroups_.emplace(std::string(name),static_cast<unsigned>(collisionGroups_.size())).second;
+        if(collisionGroups_.contains(std::string(name))) return false;
+        bool used[32]{};
+        for(const auto& [key,id]:collisionGroups_) used[id]=true;
+        for(unsigned id=1;id<32;++id) if(!used[id]) {
+            collisionGroups_.emplace(std::string(name),id);
+            ++revision_;
+            return true;
+        }
+        return false;
+    }
+    bool renameCollisionGroup(std::string_view oldName,std::string_view newName) {
+        if(oldName=="Default" || newName.empty() || newName.size()>100 || newName.find('\0')!=std::string_view::npos) return false;
+        auto it=collisionGroups_.find(std::string(oldName));
+        if(it==collisionGroups_.end() || collisionGroups_.contains(std::string(newName))) return false;
+        const std::string replacement(newName);
+        collisionGroups_.emplace(replacement,it->second);
+        for(auto& [id,node]:nodes_) if(node.kind==Kind::part && node.part.collisionGroup==oldName)
+            node.part.collisionGroup=replacement;
+        collisionGroups_.erase(it);
+        ++revision_;
+        return true;
+    }
+    bool unregisterCollisionGroup(std::string_view name) {
+        if(name=="Default") return false;
+        auto it=collisionGroups_.find(std::string(name));
+        if(it==collisionGroups_.end()) return false;
+        const auto group=it->second;
+        for(auto& [id,node]:nodes_) if(node.kind==Kind::part && node.part.collisionGroup==name)
+            node.part.collisionGroup="Default";
+        for(unsigned i=0;i<32;++i) disabled_[group][i]=disabled_[i][group]=false;
+        collisionGroups_.erase(it);
+        ++revision_;
+        return true;
     }
     std::optional<unsigned> collisionGroupId(std::string_view name) const {
         auto it=collisionGroups_.find(std::string(name));
