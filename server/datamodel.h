@@ -19,6 +19,7 @@ public:
     using Property=std::variant<std::string,bool,double,Vector3,Color3>;
     struct PartProperties {
         Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0}, orientation{0,0,0};
+        std::string collisionGroup="Default";
         Color3 color{0.64,0.64,0.64};
         bool anchored=false, canCollide=true, canQuery=true;
         double transparency=0, reflectance=0;
@@ -92,6 +93,7 @@ public:
         if(key=="UserId" && n.kind==Kind::player) return Property{static_cast<double>(n.userId)};
         if(n.kind!=Kind::part) return {};
         const auto& p=n.part;
+        if(key=="CollisionGroup") return Property{p.collisionGroup};
         if(key=="Position") return Property{p.position};
         if(key=="Orientation") return Property{p.orientation};
         if(key=="AssemblyLinearVelocity") return Property{p.velocity};
@@ -122,6 +124,11 @@ public:
         }
         if(n.kind!=Kind::part) return false;
         auto& p=n.part;
+        if(key=="CollisionGroup") {
+            auto v=std::get_if<std::string>(&value);
+            if(!v || !collisionGroups_.contains(*v)) return false;
+            p.collisionGroup=*v; return true;
+        }
         auto unit=[](double v){return std::isfinite(v)&&v>=0&&v<=1;};
         if(key=="Position" || key=="Orientation" || key=="Size" || key=="AssemblyLinearVelocity" || key=="AssemblyAngularVelocity") {
             auto v=std::get_if<Vector3>(&value);
@@ -152,9 +159,18 @@ public:
         }
         return false;
     }
+    bool registerCollisionGroup(std::string_view name) {
+        if(name.empty() || name.size()>100 || name.find('\0')!=std::string_view::npos || collisionGroups_.size()>=32) return false;
+        return collisionGroups_.emplace(std::string(name),static_cast<unsigned>(collisionGroups_.size())).second;
+    }
+    std::optional<unsigned> collisionGroupId(std::string_view name) const {
+        auto it=collisionGroups_.find(std::string(name));
+        if(it==collisionGroups_.end()) return {};
+        return it->second;
+    }
     std::optional<Id> getService(std::string_view name) {
         if(name!="Workspace" && name!="Players" && name!="Lighting" &&
-           name!="ReplicatedStorage" && name!="ServerStorage" && name!="RunService" && name!="ServerScriptService" && name!="StarterGui" && name!="StarterPlayer") return {};
+           name!="ReplicatedStorage" && name!="ServerStorage" && name!="RunService" && name!="ServerScriptService" && name!="StarterGui" && name!="StarterPlayer" && name!="PhysicsService") return {};
         for(const auto& [id,n]:nodes_)
             if(n.kind==Kind::service && n.name==name) return id;
         if(nodes_.size()>=capacity_ || next_==std::numeric_limits<Id>::max()) return {};
@@ -197,6 +213,7 @@ public:
         return true;
     }
 private:
+    std::map<std::string,unsigned> collisionGroups_{{"Default",0}};
     double gravity_=196.2;
     std::size_t capacity_;
     Id next_=2;
