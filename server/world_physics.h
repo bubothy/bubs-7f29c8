@@ -20,7 +20,11 @@ public:
     }
     bool configureCollision(std::string_view a,std::string_view b,bool enabled) {
         auto x=groups_.find(std::string(a)),y=groups_.find(std::string(b));
-        return x!=groups_.end() && y!=groups_.end() && physics_.configureCollision(x->second,y->second,enabled);
+        if(x==groups_.end() || y==groups_.end()) return false;
+        // Rebuild synchronized bodies at the next step to discard cached contacts.
+        for(const auto& [id,e]:entries_) physics_.remove(e.body);
+        entries_.clear();
+        return physics_.configureCollision(x->second,y->second,enabled);
     }
     bool assignCollisionGroup(DataModel::Id id,std::string_view name) {
         auto n=model_.get(id); auto g=groups_.find(std::string(name));

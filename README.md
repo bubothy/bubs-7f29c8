@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.5.12-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.13-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -83,3 +83,5 @@ Host raycast results now include a world-space surface normal obtained from the 
 Native collision groups support 32 numeric groups with symmetric pair filtering, configured before bodies are created. Runtime group changes, named DataModel groups and Luau PhysicsService remain pending.
 
 WorldPhysics now supports named collision groups (Default plus up to 31 custom names), host-side part assignment and symmetric pre-body configuration. Reassignment rebuilds the body on the next step. Names and assignments are bridge-local, not yet exposed as DataModel properties or Luau PhysicsService.
+
+WorldPhysics supports changing named collision rules between simulation steps. Existing bodies are removed and rebuilt from synchronized DataModel state on the next step, discarding cached contacts. Queries during this interval see no bodies; this is a provisional implementation, not seamless runtime parity.
