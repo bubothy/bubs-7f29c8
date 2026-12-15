@@ -2,14 +2,34 @@
 #include "datamodel.h"
 #include "physics_world.h"
 #include <map>
+#include <string>
+#include <string_view>
 namespace rcc {
 class WorldPhysics {
     struct Entry { JPH::BodyID body; DataModel::PartProperties last; };
     DataModel& model_;
     PhysicsWorld physics_;
     std::map<DataModel::Id,Entry> entries_;
+    std::map<std::string,unsigned> groups_{{"Default",0}};
+    std::map<DataModel::Id,unsigned> assignments_;
 public:
     WorldPhysics(PhysicsLibrary& lib,DataModel& model):model_(model),physics_(lib){}
+    bool registerCollisionGroup(std::string_view name) {
+        if(name.empty() || name.size()>100 || name.find('\0')!=std::string_view::npos || groups_.size()>=32 || groups_.contains(std::string(name))) return false;
+        groups_.emplace(std::string(name),static_cast<unsigned>(groups_.size())); return true;
+    }
+    bool configureCollision(std::string_view a,std::string_view b,bool enabled) {
+        auto x=groups_.find(std::string(a)),y=groups_.find(std::string(b));
+        return x!=groups_.end() && y!=groups_.end() && physics_.configureCollision(x->second,y->second,enabled);
+    }
+    bool assignCollisionGroup(DataModel::Id id,std::string_view name) {
+        auto n=model_.get(id); auto g=groups_.find(std::string(name));
+        if(!n || n->kind!=DataModel::Kind::part || g==groups_.end()) return false;
+        auto e=entries_.find(id);
+        if(e!=entries_.end()) { physics_.remove(e->second.body); entries_.erase(e); }
+        if(g->second==0) assignments_.erase(id); else assignments_[id]=g->second;
+        return true;
+    }
     struct RayHit { DataModel::Id instance; DataModel::Vector3 position; double distance; DataModel::Vector3 normal; };
     std::optional<RayHit> raycast(DataModel::Vector3 origin,DataModel::Vector3 direction) const {
         struct Filter final : JPH::BodyFilter {
@@ -33,6 +53,7 @@ public:
         return {};
     }
     bool step() {
+        for(auto it=assignments_.begin();it!=assignments_.end();) { if(!model_.get(it->first)) it=assignments_.erase(it); else ++it; }
         auto workspace=model_.getService("Workspace");
         if(!workspace) return false;
         if(!physics_.gravity(std::get<double>(*model_.getProperty(*workspace,"Gravity")))) return false;
@@ -49,7 +70,7 @@ public:
             if(n->kind!=DataModel::Kind::part || entries_.contains(id)) continue;
             const auto& p=n->part;
             auto body=physics_.box(JPH::RVec3(p.position.x,p.position.y,p.position.z),
-                JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide,JPH::Quat::sEulerAngles(JPH::Vec3(p.orientation.x*0.0174532925199433,p.orientation.y*0.0174532925199433,p.orientation.z*0.0174532925199433)));
+                JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide,JPH::Quat::sEulerAngles(JPH::Vec3(p.orientation.x*0.0174532925199433,p.orientation.y*0.0174532925199433,p.orientation.z*0.0174532925199433)),assignments_.contains(id)?assignments_.at(id):0);
             if(!body) return false;
             if(!p.anchored && !physics_.velocity(*body,JPH::Vec3(p.velocity.x,p.velocity.y,p.velocity.z))) { physics_.remove(*body); return false; }
             if(!p.anchored && !physics_.angularVelocity(*body,JPH::Vec3(p.angularVelocity.x,p.angularVelocity.y,p.angularVelocity.z))) { physics_.remove(*body); return false; }
