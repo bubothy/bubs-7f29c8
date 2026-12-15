@@ -58,10 +58,18 @@ int main(){
         if(!grouped.registerCollisionGroup("Ghost")||grouped.registerCollisionGroup("Ghost")||!grouped.configureCollision("Default","Ghost",false)||!grouped.assignCollisionGroup(*falling,"Ghost")) return 33;
         for(int i=0;i<30;++i) if(!grouped.step()) return 34;
         if(other.get(*falling)->part.position.y>-2) return 35;
+        rcc::WorldPhysics::RayOptions ghost;
+        ghost.collisionGroup="Ghost";
+        if(grouped.raycast(V{10,10,0},V{0,-20,0},ghost)) return 43;
+        if(!grouped.raycast(V{10,10,0},V{0,-20,0})) return 44;
+        ghost.collisionGroup="Unknown";
+        if(grouped.raycast(V{10,10,0},V{0,-20,0},ghost)) return 45;
         if(!grouped.configureCollision("Default","Ghost",true)) return 36;
         if(!other.setProperty(*falling,"Position",V{0,5,0})||!other.setProperty(*falling,"AssemblyLinearVelocity",V{0,0,0})) return 37;
         for(int i=0;i<180;++i) if(!grouped.step()) return 38;
         if(std::abs(other.get(*falling)->part.position.y-0.5)>0.15) return 39;
+        ghost.collisionGroup="Ghost";
+        if(!grouped.raycast(V{10,10,0},V{0,-20,0},ghost)) return 46;
     }
     return 0;
 }

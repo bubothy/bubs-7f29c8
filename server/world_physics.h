@@ -38,26 +38,31 @@ public:
         std::vector<DataModel::Id> roots;
         bool include=false;
         bool respectCanCollide=false;
+        std::string collisionGroup="Default";
     };
     struct RayHit { DataModel::Id instance; DataModel::Vector3 position; double distance; DataModel::Vector3 normal; };
     std::optional<RayHit> raycast(DataModel::Vector3 origin,DataModel::Vector3 direction) const { return raycast(origin,direction,RayOptions{}); }
     std::optional<RayHit> raycast(DataModel::Vector3 origin,DataModel::Vector3 direction,const RayOptions& options) const {
         if(options.roots.size()>256) return {};
+        auto group=groups_.find(options.collisionGroup);
+        if(group==groups_.end()) return {};
         struct Filter final : JPH::BodyFilter {
             const WorldPhysics& world;
             const RayOptions& options;
-            explicit Filter(const WorldPhysics& w,const RayOptions& o):world(w),options(o){}
+            unsigned group;
+            explicit Filter(const WorldPhysics& w,const RayOptions& o,unsigned g):world(w),options(o),group(g){}
             bool ShouldCollide(const JPH::BodyID& body) const override {
                 for(const auto& [id,e]:world.entries_) if(e.body==body) {
                     auto n=world.model_.get(id);
                     if(!n || !(options.respectCanCollide?n->part.canCollide:(n->part.canCollide || n->part.canQuery))) return false;
+                    if(!world.physics_.collisionAllowed(group,world.assignments_.contains(id)?world.assignments_.at(id):0)) return false;
                     bool matched=false;
                     for(auto root:options.roots) if(id==root || world.model_.isDescendantOf(id,root)) { matched=true; break; }
                     return options.include?matched:!matched;
                 }
                 return false;
             }
-        } filter(*this,options);
+        } filter(*this,options,group->second);
         auto hit=physics_.raycast(JPH::RVec3(origin.x,origin.y,origin.z),JPH::Vec3(direction.x,direction.y,direction.z),filter);
         if(!hit) return {};
         for(const auto& [id,e]:entries_) if(e.body==hit->body && model_.get(id)) {
