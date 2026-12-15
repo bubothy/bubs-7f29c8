@@ -12,6 +12,7 @@
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <array>
 #include <cmath>
 #include <algorithm>
 #include <optional>
@@ -35,16 +36,18 @@ public:
 class PhysicsWorld {
     struct Broad final : JPH::BroadPhaseLayerInterface {
         JPH::uint GetNumBroadPhaseLayers() const override { return 3; }
-        JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer l) const override { return JPH::BroadPhaseLayer(static_cast<JPH::uint8>(l)); }
+        JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer l) const override { return JPH::BroadPhaseLayer(static_cast<JPH::uint8>(l%3)); }
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
         const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer l) const override { return l==JPH::BroadPhaseLayer(0)?"Static":"Dynamic"; }
 #endif
     } broad_;
     struct Pair final : JPH::ObjectLayerPairFilter {
-        bool ShouldCollide(JPH::ObjectLayer a,JPH::ObjectLayer b) const override { return a!=2 && b!=2 && (a==1 || b==1); }
+        std::array<std::array<bool,32>,32> allowed{};
+        Pair(){ for(auto& row:allowed) row.fill(true); }
+        bool ShouldCollide(JPH::ObjectLayer a,JPH::ObjectLayer b) const override { return a/3<32 && b/3<32 && allowed[a/3][b/3] && a%3!=2 && b%3!=2 && (a%3==1 || b%3==1); }
     } pair_;
     struct Against final : JPH::ObjectVsBroadPhaseLayerFilter {
-        bool ShouldCollide(JPH::ObjectLayer a,JPH::BroadPhaseLayer b) const override { return a!=2 && b!=JPH::BroadPhaseLayer(2) && (a==1 || b==JPH::BroadPhaseLayer(1)); }
+        bool ShouldCollide(JPH::ObjectLayer a,JPH::BroadPhaseLayer b) const override { return a%3!=2 && b!=JPH::BroadPhaseLayer(2) && (a%3==1 || b==JPH::BroadPhaseLayer(1)); }
     } against_;
     JPH::TempAllocatorImpl temp_{10*1024*1024};
     JPH::JobSystemThreadPool jobs_{JPH::cMaxPhysicsJobs,JPH::cMaxPhysicsBarriers,0};
@@ -62,18 +65,22 @@ public:
         auto& bi=system_.GetBodyInterface();
         for(auto id:bodies_) { bi.RemoveBody(id); bi.DestroyBody(id); }
     }
-    std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity()) {
-        if(bodies_.size()>=256) return {};
+    std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0) {
+        if(group>=32 || bodies_.size()>=256) return {};
         for(int i=0;i<3;++i)
             if(!std::isfinite(position[i]) || std::abs(position[i])>100000 || !std::isfinite(half[i]) || half[i]<0.05f || half[i]>10000) return {};
         JPH::BoxShapeSettings shape(half,0.02f);
         auto result=shape.Create();
         if(result.HasError()) return {};
-        JPH::BodyCreationSettings settings(result.Get(),position,rotation,anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,collide?(anchored?0:1):2);
+        JPH::BodyCreationSettings settings(result.Get(),position,rotation,anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,static_cast<JPH::ObjectLayer>(group*3+(collide?(anchored?0:1):2)));
         auto id=system_.GetBodyInterface().CreateAndAddBody(settings,anchored?JPH::EActivation::DontActivate:JPH::EActivation::Activate);
         if(id.IsInvalid()) return {};
         bodies_.push_back(id);
         return id;
+    }
+    bool configureCollision(unsigned a,unsigned b,bool enabled) {
+        if(a>=32 || b>=32 || !bodies_.empty()) return false;
+        pair_.allowed[a][b]=pair_.allowed[b][a]=enabled; return true;
     }
     bool remove(JPH::BodyID id) {
         auto it=std::find(bodies_.begin(),bodies_.end(),id);
