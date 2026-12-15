@@ -1,5 +1,54 @@
 # Phase 5 physics
 
+## Frames and mechanisms in v0.5.19-alpha
+
+### Transform convention
+
+Frame stores a translation and three right-handed orthonormal columns (right, up, back). LookVector is negative back. Composition applies the right operand first. Angles are radians in CFrame operations. Part and attachment Orientation values retain the bridge's degree convention (Rz Ry Rx). Part.CFrame converts to that storage convention. Rotated box casts and overlap queries use the same basis as the target part. Sweeps translate without changing orientation.
+
+World-backed sessions provide CFrame.identity, new (including quaternion and row-major component overloads), lookAt, lookAlong, fromMatrix, fromAxisAngle, fromRotationBetweenVectors, Angles, fromOrientation and Euler constructors. The six Enum.RotationOrder permutations work with fromEulerAngles and ToEulerAngles. At gimbal lock the last rotation is set to zero. Methods include inverse, point/vector/frame transforms, basis and component reads, axis-angle extraction, Lerp, AngleBetween, FuzzyEq and Orthonormalize. Inputs must represent finite rigid transforms. Scale, reflection and shear are rejected. Enum values remain string-backed.
+
+### Attachment lifecycle
+
+An Attachment stores a local CFrame. Position, Orientation, Axis and SecondaryAxis have matching World-prefixed properties, as does CFrame itself. World writes convert through the inverse parent transform. GetConstraints lists live referencing mechanisms, including disabled ones. To participate in simulation, required attachments must be direct children of Workspace parts and the enabled constraint must descend from Workspace. Two-body connections require different parts. Active reports eligibility. A pair of anchored parts receives no solver joint.
+
+```lua
+local function pivot(part, worldFrame)
+    local attachment = Instance.new("Attachment", part)
+    attachment.WorldCFrame = worldFrame
+    return attachment
+end
+
+local base = Instance.new("Part", workspace)
+base.Anchored = true
+local arm = Instance.new("Part", workspace)
+arm.Position = Vector3.new(0, -3, 0)
+local joint = Instance.new("HingeConstraint", workspace)
+joint.Attachment0 = pivot(base, CFrame.new(0, -1, 0))
+joint.Attachment1 = pivot(arm, CFrame.new(0, -1, 0))
+joint.LimitsEnabled = true
+joint.ActuatorType = Enum.ActuatorType.Servo
+joint.TargetAngle = 25
+joint.AngularSpeed = 2
+joint.ServoMaxTorque = 10000000
+```
+
+The host still supplies the EngineClock simulation callback. Each tick resolves instance IDs to part-local frames, applies queued impulses, updates solver inputs, then advances Jolt. Removing a body releases its joints first. Unchanged hinge and distance joints survive ticks. Settings or endpoint changes recreate the affected joint. All loads use the existing 60 Hz box model.
+
+| Class | Implemented behavior |
+| --- | --- |
+| HingeConstraint | Attachment X axis and Y reference. Limits and CurrentAngle in degrees. Free rotation, torque-limited velocity motor and speed-limited servo. Motor velocity and servo speed in radians per second. |
+| SpringConstraint | FreeLength, Stiffness, Damping and MaxForce. Implicit axial force at the two points with optional Jolt min/max distance limits. CurrentLength reads live endpoints. |
+| VectorForce | Continuous Force at Attachment0 or the body center. |
+| LinearVelocity and AngularVelocity | Per-tick velocity feedback with scalar MaxForce or MaxTorque. |
+| AlignPosition and AlignOrientation | OneAttachment world target or TwoAttachment tracking. Speed and load limits plus proportional response. |
+
+Vector force and velocity targets can be relative to World, Attachment0 or Attachment1. Movers act on the first body. Reaction loads, per-axis limits, line/plane velocity modes, rigidity modes, detailed assembly inertia and native Roblox tuning remain open. Response is capped at 30 per second for stability. Zero-width hinges use a small nonzero interval. The spring approximation uses translational inverse mass, excluding rotational effective mass. Neither the new API surface nor these regression targets establish full platform parity.
+
+### Regression targets
+
+The luau_frame test exercises transforms, all six rotation orders, half-turn interpolation, invalid inputs and oriented queries. The luau_mechanism test steps real jobs through a 30° motor stop (±2°), a −10° servo target (±1°), a spring settling at two studs (±0.02), hard distance stops, disabled links, deleted attachments, reference frames and both alignment modes. Check both operating systems before merging.
+
 ## Welded assemblies in v0.5.18-alpha
 
 World-backed Luau sessions support WeldConstraint and NoCollisionConstraint. Part0 and Part1 accept distinct live parts in the same world or nil. Enabled defaults to true. Active is a read-only eligibility check requiring both endpoints and the constraint in Workspace. Destroyed endpoints read as nil. Parent accepts live instances, including ServerStorage for deactivation.
@@ -25,7 +74,7 @@ Queries see the current graph immediately. Before the next host-driven tick, Wor
 
 ### Limits and verification
 
-These are constrained box bodies. They do not share a single inertia tensor. Multiple anchors stay in one logical component. Root selection omits massless parts and legacy size heuristics. Rebuilding bodies recaptures current relative poses and can wake unrelated bodies. Direct host weld pairs participate in the solver only. Use instance constraints for script-visible topology. No attachment, hinge, spring, streaming or network-ownership model is provided. Graph queries scan the registry and pair filtering can cost quadratic time at the 256-body cap.
+These are constrained box bodies. They do not share a single inertia tensor. Multiple anchors stay in one logical component. Root selection omits massless parts and legacy size heuristics. Rebuilding bodies recaptures current relative poses and can wake unrelated bodies. Direct host weld pairs participate in the solver only. Use instance constraints for script-visible topology. Streaming and network ownership remain open. See v0.5.19-alpha for attachment-based constraints. Graph queries scan the registry and pair filtering can cost quadratic time at the 256-body cap.
 
 The luau_assemblies CTest drives real Luau jobs through the 60 Hz clock. It checks cyclic and duplicate links, root precedence, failed writes, reparenting, release, destruction, collision exclusion and restoration, and angular impulse response. With gravity disabled, three 1000-unit boxes receiving a 3000-unit center impulse move 0.1 ± 0.002 studs in six ticks. These are engine regression targets, pending independent platform comparison.
 
@@ -44,7 +93,7 @@ local hit = workspace:Raycast(Vector3.new(0,20,0), Vector3.new(0,-40,0), params)
 if hit then print(hit.Instance.Name, hit.Distance) end
 ```
 
-Raycast, Spherecast and Blockcast return nil or a read-only table with Instance, Position, Normal and Distance. Direction includes travel length. Initial intersections and zero travel are skipped. GetPartBoundsInBox and GetPartBoundsInRadius use OverlapParams with MaxParts (zero means unlimited). Results follow ascending instance IDs. Both parameter types snapshot up to 256 filter roots, include descendants, and support RespectCanCollide. Enum values are strings. IgnoreWater is stored for future terrain support. CFrame.new supports translation only. Query boxes stay axis-aligned while targets can rotate.
+Raycast, Spherecast and Blockcast return nil or a read-only table with Instance, Position, Normal and Distance. Direction includes travel length. Initial intersections and zero travel are skipped. GetPartBoundsInBox and GetPartBoundsInRadius use OverlapParams with MaxParts (zero means unlimited). Results follow ascending instance IDs. Both parameter types snapshot up to 256 filter roots, include descendants, and support RespectCanCollide. Enum values are strings. IgnoreWater is stored for future terrain support. The v0.5.19-alpha frame implementation adds oriented query boxes.
 
 Queries scan current Workspace descendants, including edits before simulation. A separating-axis interval test handles moving boxes. Sphere sweeps solve distance to the nearest box feature over intervals delimited by face planes. Native WorldPhysics raycasts retain Jolt's synchronized poses. Differences at edges, grazing hits and initial contact need additional reference measurements. Linear scans plus ancestry checks suit small trusted test scenes only.
 

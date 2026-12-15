@@ -36,6 +36,7 @@ public:
     PhysicsLibrary& operator=(const PhysicsLibrary&)=delete;
 };
 class PhysicsWorld {
+    friend class MechanismSolver;
     struct Broad final : JPH::BroadPhaseLayerInterface {
         JPH::uint GetNumBroadPhaseLayers() const override { return 3; }
         JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer l) const override { return JPH::BroadPhaseLayer(static_cast<JPH::uint8>(l%3)); }
