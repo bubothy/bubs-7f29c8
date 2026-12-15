@@ -6,6 +6,7 @@
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Core/JobSystemThreadPool.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Collision/GroupFilterTable.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/RayCast.h>
@@ -89,6 +90,14 @@ public:
         bodies_.push_back(id);
         return id;
     }
+    // Subgroups are dense body slots, independent of the named layer matrix.
+    void setPairExclusions(const std::vector<std::pair<JPH::BodyID,JPH::BodyID>>& pairs) {
+        if(pairs.empty()) return;
+        JPH::Ref<JPH::GroupFilterTable> table=new JPH::GroupFilterTable(256);
+        for(auto [a,b]:pairs) table->DisableCollision(a.GetIndex(),b.GetIndex());
+        for(auto id:bodies_)
+            system_.GetBodyInterface().SetCollisionGroup(id,JPH::CollisionGroup(table,0,id.GetIndex()));
+    }
     bool collisionAllowed(unsigned a,unsigned b) const { return a<32 && b<32 && pair_.allowed[a][b]; }
     bool configureCollision(unsigned a,unsigned b,bool enabled) {
         if(a>=32 || b>=32 || !bodies_.empty()) return false;
@@ -134,13 +143,14 @@ public:
         if(!std::isfinite(g)||std::abs(g)>10000) return false;
         system_.SetGravity(JPH::Vec3(0,static_cast<float>(-g),0)); return true;
     }
-    bool applyLoads(JPH::BodyID id,JPH::Vec3 impulse,JPH::Vec3 force) {
+    bool applyLoads(JPH::BodyID id,JPH::Vec3 impulse,JPH::Vec3 force,JPH::Vec3 angular=JPH::Vec3::sZero()) {
         if(std::find(bodies_.begin(),bodies_.end(),id)==bodies_.end()) return false;
         for(int i=0;i<3;++i)
-            if(!std::isfinite(impulse[i]) || !std::isfinite(force[i])) return false;
+            if(!std::isfinite(impulse[i]) || !std::isfinite(force[i]) || !std::isfinite(angular[i])) return false;
         auto& bi=system_.GetBodyInterface();
         if(bi.GetMotionType(id)!=JPH::EMotionType::Dynamic) return false;
         if(!impulse.IsNearZero(0.0f)) bi.AddImpulse(id,impulse);
+        if(!angular.IsNearZero(0.0f)) bi.AddAngularImpulse(id,angular);
         if(!force.IsNearZero(0.0f)) bi.AddForce(id,force);
         return true;
     }

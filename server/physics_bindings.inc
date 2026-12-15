@@ -189,6 +189,12 @@ int queryWorkspace(lua_State* L,InstanceHandle* h) {
     X(PhysicsService, GetRegisteredCollisionGroups, listGroups(L,h)) \
     X(PhysicsService, CollisionGroupSetCollidable, setRule(L,h)) \
     X(PhysicsService, CollisionGroupsAreCollidable, readRule(L,h)) \
+    X(Part, GetConnectedParts, connectedParts(L,h)) \
+    X(Part, GetRootPart, rootPart(L,h)) \
+    X(Part, GetVelocityAtPosition, pointVelocity(L,h)) \
+    X(Part, GetMass, partMass(L,h)) \
+    X(Part, ApplyAngularImpulse, angularImpulse(L,h)) \
+    X(Part, ApplyImpulseAtPosition, offsetImpulse(L,h)) \
     X(Part, ApplyImpulse, impulse(L,h)) \
     X(Workspace, Raycast, (queryWorkspace<Shape::Ray,false>(L,h))) \
     X(Workspace, Spherecast, (queryWorkspace<Shape::Sphere,false>(L,h))) \
@@ -223,6 +229,62 @@ int readRule(lua_State* L,InstanceHandle* h) {
     auto a=h->world->collisionGroupId(checkedName(L,2)), b=h->world->collisionGroupId(checkedName(L,3));
     lua_pushboolean(L,!a || !b || h->world->collisionAllowed(*a,*b));
     return 1;
+}
+int connectedParts(lua_State* L,InstanceHandle* h) {
+    if(!lua_isnoneornil(L,2)) luaL_checktype(L,2,LUA_TBOOLEAN);
+    auto ids=h->world->topology().connected(h->id,lua_toboolean(L,2));
+    lua_createtable(L,static_cast<int>(ids.size()-1),0);
+    for(int i=1;i<static_cast<int>(ids.size());++i) {
+        pushInstance(L,h->world,ids[i]);
+        lua_rawseti(L,-2,i);
+    }
+    return 1;
+}
+int rootPart(lua_State* L,InstanceHandle* h) {
+    pushInstance(L,h->world,h->world->assembly(h->id).root);
+    return 1;
+}
+int partMass(lua_State* L,InstanceHandle* h) {
+    lua_pushnumber(L,DataModel::mass(h->world->get(h->id)->part));
+    return 1;
+}
+// Write the rigid velocity field atomically, preserving the other component.
+bool setAssemblyVelocity(InstanceHandle* h,std::string_view key,V value) {
+    auto& world=*h->world;
+    if(world.get(h->id)->kind!=DataModel::Kind::part) return false;
+    auto bounded=[](V v) {return std::abs(v.x)<=10000 && std::abs(v.y)<=10000 && std::abs(v.z)<=10000;};
+    if(!bounded(value)) return false;
+    auto a=world.assembly(h->id);
+    if(key=="AssemblyAngularVelocity") a.spin=value;
+    else a.velocity=value;
+    std::vector<std::pair<DataModel::Id,V>> updates;
+    for(auto member:world.topology().connected(h->id)) {
+        auto offset=spatial::sub(world.get(member)->part.position,a.center);
+        auto linear=spatial::add(a.velocity,spatial::cross(a.spin,offset));
+        if(!bounded(linear)) return false;
+        updates.emplace_back(member,linear);
+    }
+    for(auto [id,v]:updates) {
+        world.setProperty(id,"AssemblyLinearVelocity",v);
+        world.setProperty(id,"AssemblyAngularVelocity",a.spin);
+    }
+    return true;
+}
+int pointVelocity(lua_State* L,InstanceHandle* h) {
+    auto point=value<V>(L,2,"rcc.Vector3");
+    auto a=h->world->assembly(h->id);
+    pushVector(L,spatial::add(a.velocity,spatial::cross(a.spin,spatial::sub(point,a.center))));
+    return 1;
+}
+int angularImpulse(lua_State* L,InstanceHandle* h) {
+    if(!h->world->applyImpulse(h->id,{},value<V>(L,2,"rcc.Vector3"))) luaL_error(L,"invalid angular impulse");
+    return 0;
+}
+int offsetImpulse(lua_State* L,InstanceHandle* h) {
+    auto impulse=value<V>(L,2,"rcc.Vector3"), point=value<V>(L,3,"rcc.Vector3");
+    auto offset=spatial::sub(point,h->world->assembly(h->id).center);
+    if(!h->world->applyImpulse(h->id,impulse,spatial::cross(offset,impulse))) luaL_error(L,"invalid offset impulse");
+    return 0;
 }
 int impulse(lua_State* L,InstanceHandle* h) {
     if(!h->world->applyImpulse(h->id,value<V>(L,2,"rcc.Vector3"))) luaL_error(L,"invalid impulse");

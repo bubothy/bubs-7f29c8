@@ -40,6 +40,8 @@ int instanceNew(lua_State* L) {
     DataModel::Kind kind;
     if (cls == "Folder") kind = DataModel::Kind::folder;
     else if (cls == "Model") kind = DataModel::Kind::model;
+    else if (cls == "WeldConstraint") kind = DataModel::Kind::weld;
+    else if (cls == "NoCollisionConstraint") kind = DataModel::Kind::noCollision;
     else if (cls == "Part") kind = DataModel::Kind::part;
     else { luaL_error(L, "unsupported instance class"); return 0; }
     auto parent = world->root();
@@ -95,6 +97,8 @@ int instanceIsA(lua_State* L) {
         using K=DataModel::Kind;
         match=cls=="Instance" || (node->kind==K::root && cls=="DataModel") ||
             (node->kind==K::folder && cls=="Folder") || (node->kind==K::model && cls=="Model") ||
+            (node->kind==K::weld && cls=="WeldConstraint") ||
+            (node->kind==K::noCollision && cls=="NoCollisionConstraint") ||
             (node->kind==K::part && (cls=="Part" || cls=="BasePart")) ||
             (node->kind==K::service && cls==node->name) || (node->kind==K::player && cls=="Player");
     }
@@ -207,7 +211,7 @@ int instanceIndex(lua_State* L) {
         if(method=="Parent") { if(n->parent) pushInstance(L,h->world,*n->parent); else lua_pushnil(L); return 1; }
         if(method=="ClassName") {
             using K=DataModel::Kind;
-            const char* cls=n->kind==K::root?"DataModel":n->kind==K::folder?"Folder":n->kind==K::model?"Model":n->kind==K::part?"Part":n->kind==K::player?"Player":n->name.c_str();
+            const char* cls=n->kind==K::root?"DataModel":n->kind==K::folder?"Folder":n->kind==K::model?"Model":n->kind==K::weld?"WeldConstraint":n->kind==K::noCollision?"NoCollisionConstraint":n->kind==K::part?"Part":n->kind==K::player?"Player":n->name.c_str();
             lua_pushstring(L,cls); return 1;
         }
         if(n->kind==DataModel::Kind::service && n->name=="Players") {
@@ -230,6 +234,23 @@ int instanceIndex(lua_State* L) {
             return 1;
         }
     }
+    if(method=="Part0" || method=="Part1") {
+        auto n=h->world->get(h->id);
+        if(n->constraint()) {
+            auto id=method=="Part0"?n->part0:n->part1;
+            if(h->world->get(id)) pushInstance(L,h->world,id);
+            else lua_pushnil(L);
+            return 1;
+        }
+    }
+    if(method.starts_with("Assembly") && h->world->get(h->id)->kind==DataModel::Kind::part) {
+        auto a=h->world->assembly(h->id);
+        if(method=="AssemblyRootPart") { pushInstance(L,h->world,a.root); return 1; }
+        if(method=="AssemblyMass") { lua_pushnumber(L,a.anchored?std::numeric_limits<double>::infinity():a.mass); return 1; }
+        if(method=="AssemblyCenterOfMass") { pushVector(L,a.center); return 1; }
+        if(method=="AssemblyLinearVelocity") { pushVector(L,a.velocity); return 1; }
+        if(method=="AssemblyAngularVelocity") { pushVector(L,a.spin); return 1; }
+    }
     auto p=h->world->getProperty(h->id,method);
     if(p) {
         if(auto s=std::get_if<std::string>(&*p)) { lua_pushlstring(L,s->data(),s->size()); return 1; }
@@ -246,6 +267,27 @@ int instanceNewIndex(lua_State* L) {
     size_t len=0;
     if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"property key must be a string");
     const char* key=luaL_checklstring(L,2,&len);
+    std::string_view name(key,len);
+    if(name=="Part0" || name=="Part1") {
+        liveHandle(L,1);
+        auto target=lua_isnil(L,3)?nullptr:liveHandle(L,3);
+        if((target && target->world!=h->world) ||
+           !h->world->endpoint(h->id,name=="Part1",target?target->id:0))
+            luaL_error(L,"invalid constraint endpoint");
+        return 0;
+    }
+    if(name=="Parent") {
+        auto parent=liveHandle(L,3);
+        if(parent->world!=h->world || !h->world->setParent(h->id,parent->id))
+            luaL_error(L,"invalid parent");
+        return 0;
+    }
+    if(name=="AssemblyLinearVelocity" || name=="AssemblyAngularVelocity") {
+        liveHandle(L,1);
+        auto v=value<V>(L,3,"rcc.Vector3");
+        if(!setAssemblyVelocity(h,name,v)) luaL_error(L,"invalid assembly velocity");
+        return 0;
+    }
     bool ok=false;
     {
         DataModel::Property value;
@@ -477,6 +519,9 @@ return table.freeze(public),fire
         lua_setglobal(L, "task");
         luaL_sandbox(L);
         luaL_sandboxthread(L);
+        // Multiple trusted chunks share mutable globals. Import caching would
+        // freeze properties such as weld.Active at bytecode load time.
+        if(world) lua_setsafeenv(L,LUA_GLOBALSINDEX,false);
         lua_callbacks(L)->userdata = &budget;
         lua_callbacks(L)->interrupt = interrupt;
     }
