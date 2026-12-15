@@ -79,16 +79,22 @@ public:
         auto& bi=system_.GetBodyInterface();
         for(auto id:bodies_) { releaseWelds(id); bi.RemoveBody(id); bi.DestroyBody(id); }
     }
-    std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0) {
+    struct Material { float density=1000.0f; float friction=0.2f; float restitution=0.0f; };
+    std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0, std::optional<Material> material={}) {
         if(group>=32 || bodies_.size()>=256) return {};
         for(int i=0;i<3;++i)
             if(!std::isfinite(position[i]) || std::abs(position[i])>100000 || !std::isfinite(half[i]) || half[i]<0.05f || half[i]>10000) return {};
+        if(material && (!std::isfinite(material->density) || material->density<0.01f || material->density>100000.0f ||
+            !std::isfinite(material->friction) || material->friction<0 || material->friction>2 ||
+            !std::isfinite(material->restitution) || material->restitution<0 || material->restitution>1)) return {};
         JPH::BoxShapeSettings shape(half,0.02f);
+        if(material) shape.mDensity=material->density;
         auto result=shape.Create();
         if(result.HasError()) return {};
         JPH::BodyCreationSettings settings(result.Get(),position,rotation,anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,static_cast<JPH::ObjectLayer>(group*3+(anchored?0:1)));
         // Sensors participate in pair filtering but never resolve contacts.
         settings.mIsSensor=!collide;
+        if(material) { settings.mFriction=material->friction; settings.mRestitution=material->restitution; }
         auto id=system_.GetBodyInterface().CreateAndAddBody(settings,anchored?JPH::EActivation::DontActivate:JPH::EActivation::Activate);
         if(id.IsInvalid()) return {};
         bodies_.push_back(id);

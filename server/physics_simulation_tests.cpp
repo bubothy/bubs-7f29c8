@@ -23,5 +23,18 @@ int main() {
         auto pos=grouped.position(*falling);
         if(!pos || pos->GetY()>-2) return 33;
     }
+    {
+        rcc::PhysicsWorld materials(library);
+        using M=rcc::PhysicsWorld::Material;
+        auto make=[&](float x,M m) { return materials.box(JPH::RVec3(x,5,0),JPH::Vec3(.5f,.5f,.5f),false,true,JPH::Quat::sIdentity(),0,m); };
+        if(make(0,M{0,.2f,0}) || make(0,M{1,-1,0}) || make(0,M{1,.2f,2})) return 40;
+        auto light=make(0,M{10,.2f,0});
+        auto heavy=make(5,M{20,.2f,0});
+        if(!light || !heavy) return 41;
+        if(!materials.applyLoads(*light,JPH::Vec3(10,0,0),JPH::Vec3::sZero()) ||
+           !materials.applyLoads(*heavy,JPH::Vec3(10,0,0),JPH::Vec3::sZero())) return 42;
+        auto a=materials.velocity(*light), b=materials.velocity(*heavy);
+        if(!a || !b || std::abs(a->GetX()-1.0f)>.001f || std::abs(b->GetX()-.5f)>.001f) return 43;
+    }
     return 0;
 }
