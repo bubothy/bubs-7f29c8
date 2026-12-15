@@ -89,6 +89,26 @@ int main() {
         assert(not pcall(function() r.FilterDescendantsInstances={a} end))
         return 1
     )")) return 6;
+    if(!check(*job,"collision group lifecycle",R"(
+        ps:RegisterCollisionGroup("Temporary")
+        b.CollisionGroup="Temporary"
+        ps:CollisionGroupSetCollidable("Temporary","Default",false)
+        ps:RenameCollisionGroup("Temporary","Renamed")
+        assert(b.CollisionGroup=="Renamed")
+        assert(not ps:IsCollisionGroupRegistered("Temporary"))
+        assert(not ps:CollisionGroupsAreCollidable("Default","Renamed"))
+        assert(not workspace:Raycast(origin,direction))
+        assert(not pcall(ps.RenameCollisionGroup,ps,"Default","Other"))
+        assert(not pcall(ps.UnregisterCollisionGroup,ps,"Default"))
+        ps:UnregisterCollisionGroup("Renamed")
+        assert(b.CollisionGroup=="Default")
+        assert(workspace:Raycast(origin,direction).Instance==b)
+        ps:RegisterCollisionGroup("Reused")
+        assert(ps:CollisionGroupsAreCollidable("Reused","Default"))
+        assert(#ps:GetRegisteredCollisionGroups()==3)
+        assert(not pcall(ps.UnregisterCollisionGroup,ps,"Renamed"))
+        return 1
+    )")) return 8;
     return check(*other,"job isolation",R"(
         assert(not game:GetService("PhysicsService"):IsCollisionGroupRegistered("Ghost"))
         return 1
