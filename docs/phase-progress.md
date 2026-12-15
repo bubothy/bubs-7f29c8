@@ -1,22 +1,32 @@
 # Phase progress preview
 
-2026-12-15 audit. Main baseline bcf097503623e561c3563afc884621c2f8aed26d, v0.5.20-alpha. Governance PR #77 head bfa8ed7194ecefc2fece7ca3735d7e06ea6ccac1 passed Bootstrap CI run 49663264463 before this documentation change; no independent review recorded. New head needs fresh checks.
+Owner-supplied original roadmap restored 2026-12-15. Main audited baseline v0.5.20-alpha at bcf097503623e561c3563afc884621c2f8aed26d. Previous 11-phase maturity estimate is withdrawn.
 
-Estimates are subjective implementation maturity, not measured compatibility or effort-weighted completion. Equal-phase mean 41.8%. No phase is certified complete.
+| Phase | Development objective | Status |
+|---|---|---|
+| 0 | Architecture and foundations | Complete |
+| 1 | RCCService runtime | Complete |
+| 2 | DataModel | Complete |
+| 3 | Luau integration | Complete |
+| 4 | Engine services | Complete |
+| 5 | Physics engine | In progress |
+| 6 | Networking and replication | Planned |
+| 7 | Place loading and serialization | Planned |
+| 8 | Characters and animation | Planned |
+| 9 | Custom native game client | Planned |
+| 10 | Modern rendering engine | Planned |
+| 11 | Authentication and join tickets | Planned |
+| 12 | Matchmaking and orchestration | Planned |
+| 13 | Persistent data and storage | Planned |
+| 14 | Custom Studio | Planned |
+| 15 | Browser game client | Planned |
+| 16 | Mobile game client | Planned |
+| 17 | Security and moderation | Planned |
+| 18 | Performance and compatibility | Planned |
+| 19 | Public alpha | Planned |
+| 20 | Beta | Planned |
 
-| Phase | Estimate | Remaining scope |
-|---|---:|---|
-| 0 | 95% | Release reproducibility and gate enforcement |
-| 1 | 85% | Watchdogs and execution boundaries |
-| 2 | 75% | Class coverage, reflection and serialization |
-| 3 | 75% | API coverage and reference fixtures |
-| 4 | 65% | Service coverage and lifecycle parity |
-| 5 | 65% | Compound bodies, geometry, physical properties, group lifecycle, stepping, terrain scope and performance |
-| 6 | 0% | Replication and transport |
-| 7 | 0% | Character simulation and gameplay |
-| 8 | 0% | Isolated hosting and management |
-| 9 | 0% | Platform integration |
-| 10 | 0% | Operational readiness |
+Five of 21 milestones are marked complete (23.8% by count); one active (4.8%); 15 planned (71.4%). Excluding Phase 0, four of 20 development phases are complete (20%). These are milestone counts, not effort-weighted progress or compatibility. No independent phase exit certification inferred.
 
-## MB-001 entry checkpoint
-No runtime implementation started in this checkpoint. Read docs/physics.md for current behavior. Before implementation, review PR #77 independently, verify exact-head CI, merge governance, inventory current main and concurrent branches, record Windows/Linux baseline tests and repeatable benchmarks, and define shared geometry/mass/contact contracts. Preserve 256-body baseline and existing regressions. Decide terrain/water scope explicitly. No public untrusted execution. Candidate v0.6.0-alpha remains conditional.
+## Active phase
+MB-001 covers collision group lifecycle, physical properties, assemblies, geometry, queries, stepping, performance, reference tests, QA and documentation. See BATCHES.md and docs/physics.md. No implementation started in governance checkpoint. Before implementation: independent review and exact-head CI for PR #77, merge governance, inventory concurrent branches, establish baseline and interface contracts. Candidate v0.6.0-alpha conditional on exit gates.
