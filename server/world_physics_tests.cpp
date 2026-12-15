@@ -17,6 +17,13 @@ int main(){
     auto hit=bridge.raycast(V{10,10,0},V{0,-20,0});
     if(!hit || hit->instance!=*floor || std::abs(hit->distance-10)>0.1) return 24;
     if(std::abs(hit->normal.y-1)>0.01 || std::abs(hit->normal.x)>0.01 || std::abs(hit->normal.z)>0.01) return 30;
+    rcc::WorldPhysics::RayOptions excluded;
+    excluded.roots.push_back(*floor);
+    if(bridge.raycast(V{10,10,0},V{0,-20,0},excluded)) return 40;
+    excluded.include=true;
+    if(!bridge.raycast(V{10,10,0},V{0,-20,0},excluded)) return 41;
+    excluded.roots.clear();
+    if(bridge.raycast(V{10,10,0},V{0,-20,0},excluded)) return 42;
     if(bridge.raycast(V{10,10,0},V{0,20,0}) || bridge.raycast(V{0,0,0},V{0,0,0})) return 25;
     if(!model.setProperty(*floor,"CanCollide",false)||!model.setProperty(*floor,"CanQuery",false)) return 26;
     if(bridge.raycast(V{10,10,0},V{0,-20,0})) return 27;
