@@ -34,19 +34,30 @@ public:
         if(g->second==0) assignments_.erase(id); else assignments_[id]=g->second;
         return true;
     }
+    struct RayOptions {
+        std::vector<DataModel::Id> roots;
+        bool include=false;
+        bool respectCanCollide=false;
+    };
     struct RayHit { DataModel::Id instance; DataModel::Vector3 position; double distance; DataModel::Vector3 normal; };
-    std::optional<RayHit> raycast(DataModel::Vector3 origin,DataModel::Vector3 direction) const {
+    std::optional<RayHit> raycast(DataModel::Vector3 origin,DataModel::Vector3 direction) const { return raycast(origin,direction,RayOptions{}); }
+    std::optional<RayHit> raycast(DataModel::Vector3 origin,DataModel::Vector3 direction,const RayOptions& options) const {
+        if(options.roots.size()>256) return {};
         struct Filter final : JPH::BodyFilter {
             const WorldPhysics& world;
-            explicit Filter(const WorldPhysics& w):world(w){}
+            const RayOptions& options;
+            explicit Filter(const WorldPhysics& w,const RayOptions& o):world(w),options(o){}
             bool ShouldCollide(const JPH::BodyID& body) const override {
                 for(const auto& [id,e]:world.entries_) if(e.body==body) {
                     auto n=world.model_.get(id);
-                    return n && (n->part.canCollide || n->part.canQuery);
+                    if(!n || !(options.respectCanCollide?n->part.canCollide:(n->part.canCollide || n->part.canQuery))) return false;
+                    bool matched=false;
+                    for(auto root:options.roots) if(id==root || world.model_.isDescendantOf(id,root)) { matched=true; break; }
+                    return options.include?matched:!matched;
                 }
                 return false;
             }
-        } filter(*this);
+        } filter(*this,options);
         auto hit=physics_.raycast(JPH::RVec3(origin.x,origin.y,origin.z),JPH::Vec3(direction.x,direction.y,direction.z),filter);
         if(!hit) return {};
         for(const auto& [id,e]:entries_) if(e.body==hit->body && model_.get(id)) {
