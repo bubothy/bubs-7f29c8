@@ -1,3 +1,4 @@
+#include "engine_clock.h"
 #include "world_physics.h"
 int main(){
     rcc::PhysicsLibrary lib;
@@ -67,12 +68,58 @@ int main(){
         if(!grouped.raycast(V{10,10,0},V{0,-20,0})) return 44;
         ghost.collisionGroup="Unknown";
         if(grouped.raycast(V{10,10,0},V{0,-20,0},ghost)) return 45;
-        if(!grouped.configureCollision("Default","Ghost",true)) return 36;
+        if(!other.configureCollision("Default","Ghost",true)) return 36;
         if(!other.setProperty(*falling,"Position",V{0,5,0})||!other.setProperty(*falling,"AssemblyLinearVelocity",V{0,0,0})) return 37;
         for(int i=0;i<180;++i) if(!grouped.step()) return 38;
         if(std::abs(other.get(*falling)->part.position.y-0.5)>0.15) return 39;
         ghost.collisionGroup="Ghost";
         if(!grouped.raycast(V{10,10,0},V{0,-20,0},ghost)) return 46;
+    }
+    {
+        rcc::JobManager jobs(1);
+        auto job=jobs.create();
+        rcc::EngineClock clock(jobs);
+        if(!job || !jobs.start(*job) || !clock.attach(*job)) return 50;
+        auto& scene=*jobs.world(*job);
+        auto ws=scene.getService("Workspace");
+        auto part=scene.create(rcc::DataModel::Kind::part,"Test",*ws);
+        if(!part || !scene.setProperty(*ws,"Gravity",0.0)) return 51;
+        rcc::WorldPhysics simulation(lib,scene);
+        auto simulate=[&](auto id,auto& world) {
+            return id==*job && &world==&scene && simulation.step();
+        };
+        auto scripted=jobs.execute(*job,"workspace:FindFirstChild('Test'):ApplyImpulse(Vector3.new(8000,0,0)) return 1");
+        if(!scripted || scripted->status ||
+           !simulation.applyForce(*part,V{0,240000,0}) ||
+           !simulation.applyForce(*part,V{0,240000,0}) ||
+           simulation.applyForce(*part,V{0,1e10,0})) return 52;
+        auto half=clock.advance(clock.step/2,simulate);
+        if(!half || half->steps || scene.get(*part)->part.velocity!=V{}) return 53;
+        auto full=clock.advance(clock.step/2,simulate);
+        if(!full || full->delivered!=1 || full->simulationFailed) return 54;
+        auto speed=scene.get(*part)->part.velocity;
+        if(std::abs(speed.x-1)>0.01 || std::abs(speed.y-1)>0.01) return 55;
+        auto next=clock.advance(clock.step,simulate);
+        speed=scene.get(*part)->part.velocity;
+        if(!next || next->delivered!=1 || std::abs(speed.x-1)>0.01 || std::abs(speed.y-1)>0.01) return 56;
+        auto failure=clock.advance(clock.step,[](auto,auto&){return false;});
+        if(!failure || failure->simulationFailed!=1 || failure->delivered || clock.detach(*job)) return 57;
+    }
+    {
+        rcc::DataModel scene(12);
+        auto ws=*scene.getService("Workspace");
+        auto a=*scene.create(rcc::DataModel::Kind::part,"Anchor",ws);
+        auto b=*scene.create(rcc::DataModel::Kind::part,"Payload",ws);
+        scene.setProperty(a,"Anchored",true);
+        scene.setProperty(b,"Position",V{0,5,0});
+        rcc::WorldPhysics simulation(lib,scene);
+        if(!simulation.weld(a,b) || simulation.weld(b,a) || simulation.weld(a,a)) return 58;
+        for(int i=0;i<30;++i) if(!simulation.step()) return 59;
+        if(std::abs(scene.get(b)->part.position.y-5)>0.05) return 60;
+        if(!simulation.unweld(b,a) || simulation.unweld(a,b)) return 61;
+        for(int i=0;i<6;++i) if(!simulation.step()) return 62;
+        if(scene.get(b)->part.position.y>4.5) return 63;
+        if(!simulation.weld(a,b) || !simulation.step() || !scene.destroy(a) || !simulation.step()) return 64;
     }
     return 0;
 }

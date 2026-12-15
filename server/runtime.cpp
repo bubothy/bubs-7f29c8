@@ -3,6 +3,7 @@
 #include "script_signal.h"
 #include "task_dispatch.h"
 #include "datamodel.h"
+#include "spatial.h"
 #include <memory>
 #include <cstdlib>
 #include <algorithm>
@@ -185,6 +186,7 @@ int playersLookup(lua_State* L) {
     if(id) pushInstance(L,h->world,*id); else lua_pushnil(L);
     return 1;
 }
+#include "physics_bindings.inc"
 int instanceIndex(lua_State* L) {
     auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
     size_t len=0;
@@ -192,6 +194,7 @@ int instanceIndex(lua_State* L) {
     const char* key=luaL_checklstring(L,2,&len);
     liveHandle(L,1);
     const std::string_view method(key,len);
+    if(physicsMethod(L,h,method)) return 1;
     if(method=="FindFirstChild") { lua_pushcfunction(L,instanceChild,"FindFirstChild"); return 1; }
     if(method=="GetChildren") { lua_pushcfunction(L,instanceChildren,"GetChildren"); return 1; }
     if(method=="GetDescendants") { lua_pushcfunction(L,instanceDescendants,"GetDescendants"); return 1; }
@@ -457,6 +460,7 @@ return table.freeze(public),fire
             lua_setfield(L, -2, "new");
             lua_setreadonly(L, -1, true);
             lua_setglobal(L, "Instance");
+            installQueries(L,world);
             pushInstance(L, world, world->root());
             lua_setglobal(L, "game");
             if (auto workspace = world->getService("Workspace")) {
