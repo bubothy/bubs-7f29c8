@@ -7,6 +7,9 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <cmath>
 #include <algorithm>
 #include <optional>
@@ -106,6 +109,15 @@ public:
     std::optional<JPH::Quat> rotation(JPH::BodyID id) {
         for(auto own:bodies_) if(own==id) return system_.GetBodyInterface().GetRotation(id);
         return {};
+    }
+    struct RayHit { JPH::BodyID body; float fraction; };
+    std::optional<RayHit> raycast(JPH::RVec3 origin,JPH::Vec3 direction) const {
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(origin[i]) || std::abs(origin[i])>100000 || !std::isfinite(direction[i]) || std::abs(direction[i])>100000) return {};
+        if(direction.LengthSq()<1e-12f) return {};
+        JPH::RayCastResult hit;
+        if(!system_.GetNarrowPhaseQuery().CastRay(JPH::RRayCast(origin,direction),hit)) return {};
+        return RayHit{hit.mBodyID,hit.mFraction};
     }
     bool step() { return system_.Update(1.0f/60.0f,1,&temp_,&jobs_)==JPH::EPhysicsUpdateError::None; }
     std::optional<JPH::RVec3> position(JPH::BodyID id) {

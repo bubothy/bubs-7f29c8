@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.5.7-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.8-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -73,3 +73,5 @@ Single-body AssemblyLinearVelocity is now synchronized and retained across body 
 Single-body AssemblyAngularVelocity now synchronizes in radians per second and survives body rebuilds. Orientation itself is not yet synchronized; rebuilds still reset rotation. Full welded assemblies remain pending.
 
 Orientation now uses Jolt Euler conversion in degrees, synchronizes dynamic rotation, and preserves orientation on body rebuild. Roblox-specific YXZ ordering and CFrame compatibility require further work.
+
+Host-side raycasting returns the closest synchronized box body, instance ID, hit position and distance. Queries use the last completed physics synchronization; CanQuery, filters, normals and the Luau Workspace:Raycast API are not yet implemented.

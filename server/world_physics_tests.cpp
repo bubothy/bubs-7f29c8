@@ -14,6 +14,9 @@ int main(){
     rcc::WorldPhysics bridge(lib,model);
     for(int i=0;i<180;++i) if(!bridge.step()) return 4;
     if(std::abs(model.get(*box)->part.position.y-0.5)>0.15) return 5;
+    auto hit=bridge.raycast(V{10,10,0},V{0,-20,0});
+    if(!hit || hit->instance!=*floor || std::abs(hit->distance-10)>0.1) return 24;
+    if(bridge.raycast(V{10,10,0},V{0,20,0}) || bridge.raycast(V{0,0,0},V{0,0,0})) return 25;
     if(!model.destroy(*floor)||!model.setProperty(*w,"Gravity",0.0)||!bridge.step()) return 6;
     if(!model.setProperty(*box,"Position",V{0,10,0})||!bridge.step()) return 7;
     if(std::abs(model.get(*box)->part.position.y-10)>0.01) return 8;
