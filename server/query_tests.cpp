@@ -107,6 +107,21 @@ int main() {
         assert(ps:CollisionGroupsAreCollidable("Reused","Default"))
         assert(#ps:GetRegisteredCollisionGroups()==3)
         assert(not pcall(ps.UnregisterCollisionGroup,ps,"Renamed"))
+        -- Exhaust and recycle the registry without disturbing surviving rules.
+        ps:CollisionGroupSetCollidable("Ghost","Reused",false)
+        for i=1,29 do ps:RegisterCollisionGroup("Capacity"..i) end
+        assert(#ps:GetRegisteredCollisionGroups()==32)
+        assert(not pcall(ps.RegisterCollisionGroup,ps,"Overflow"))
+        ps:CollisionGroupSetCollidable("Capacity15","Ghost",false)
+        ps:UnregisterCollisionGroup("Capacity15")
+        assert(#ps:GetRegisteredCollisionGroups()==31)
+        ps:RegisterCollisionGroup("Replacement")
+        assert(#ps:GetRegisteredCollisionGroups()==32)
+        assert(ps:CollisionGroupsAreCollidable("Replacement","Ghost"))
+        assert(not ps:CollisionGroupsAreCollidable("Ghost","Reused"))
+        assert(not pcall(ps.RenameCollisionGroup,ps,"Replacement","Ghost"))
+        assert(ps:IsCollisionGroupRegistered("Replacement"))
+        assert(ps:IsCollisionGroupRegistered("Ghost"))
         return 1
     )")) return 8;
     return check(*other,"job isolation",R"(
