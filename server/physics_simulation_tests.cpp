@@ -13,5 +13,15 @@ int main() {
     p=world.position(*body);
     auto fixed=world.position(*floor);
     if(!p || std::abs(p->GetY()-0.5)>0.15 || !fixed || fixed->GetY()!=-1) return 6;
+    {
+        rcc::PhysicsWorld grouped(lib);
+        if(!grouped.configureCollision(0,1,false) || grouped.configureCollision(32,0,false)) return 30;
+        auto ground=grouped.box(JPH::RVec3(0,-1,0),JPH::Vec3(20,1,20),true);
+        auto falling=grouped.box(JPH::RVec3(0,5,0),JPH::Vec3(.5,.5,.5),false,true,JPH::Quat::sIdentity(),1);
+        if(!ground || !falling || grouped.configureCollision(0,1,true)) return 31;
+        for(int i=0;i<30;++i) if(!grouped.step()) return 32;
+        auto pos=grouped.position(*falling);
+        if(!pos || pos->GetY()>-2) return 33;
+    }
     return 0;
 }

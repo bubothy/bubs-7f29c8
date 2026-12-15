@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.5.10-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.11-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -79,3 +79,5 @@ Host-side raycasting returns the closest synchronized box body, instance ID, hit
 Host raycasts now filter deleted bodies and honor CanQuery for noncollidable parts. Collidable parts remain queryable. Geometry still reflects the last physics step; script raycast API and custom filters remain pending.
 
 Host raycast results now include a world-space surface normal obtained from the hit shape under a read lock. The floor-hit regression checks the upward normal. Luau exposure remains pending.
+
+Native collision groups support 32 numeric groups with symmetric pair filtering, configured before bodies are created. Runtime group changes, named DataModel groups and Luau PhysicsService remain pending.
