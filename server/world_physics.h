@@ -12,7 +12,18 @@ public:
     WorldPhysics(PhysicsLibrary& lib,DataModel& model):model_(model),physics_(lib){}
     struct RayHit { DataModel::Id instance; DataModel::Vector3 position; double distance; };
     std::optional<RayHit> raycast(DataModel::Vector3 origin,DataModel::Vector3 direction) const {
-        auto hit=physics_.raycast(JPH::RVec3(origin.x,origin.y,origin.z),JPH::Vec3(direction.x,direction.y,direction.z));
+        struct Filter final : JPH::BodyFilter {
+            const WorldPhysics& world;
+            explicit Filter(const WorldPhysics& w):world(w){}
+            bool ShouldCollide(const JPH::BodyID& body) const override {
+                for(const auto& [id,e]:world.entries_) if(e.body==body) {
+                    auto n=world.model_.get(id);
+                    return n && (n->part.canCollide || n->part.canQuery);
+                }
+                return false;
+            }
+        } filter(*this);
+        auto hit=physics_.raycast(JPH::RVec3(origin.x,origin.y,origin.z),JPH::Vec3(direction.x,direction.y,direction.z),filter);
         if(!hit) return {};
         for(const auto& [id,e]:entries_) if(e.body==hit->body && model_.get(id)) {
             double t=hit->fraction;

@@ -17,6 +17,10 @@ int main(){
     auto hit=bridge.raycast(V{10,10,0},V{0,-20,0});
     if(!hit || hit->instance!=*floor || std::abs(hit->distance-10)>0.1) return 24;
     if(bridge.raycast(V{10,10,0},V{0,20,0}) || bridge.raycast(V{0,0,0},V{0,0,0})) return 25;
+    if(!model.setProperty(*floor,"CanCollide",false)||!model.setProperty(*floor,"CanQuery",false)) return 26;
+    if(bridge.raycast(V{10,10,0},V{0,-20,0})) return 27;
+    if(!model.setProperty(*floor,"CanQuery",true)) return 28;
+    if(!bridge.raycast(V{10,10,0},V{0,-20,0})) return 29;
     if(!model.destroy(*floor)||!model.setProperty(*w,"Gravity",0.0)||!bridge.step()) return 6;
     if(!model.setProperty(*box,"Position",V{0,10,0})||!bridge.step()) return 7;
     if(std::abs(model.get(*box)->part.position.y-10)>0.01) return 8;
