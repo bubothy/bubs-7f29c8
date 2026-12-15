@@ -78,6 +78,7 @@ public:
         bodies_.push_back(id);
         return id;
     }
+    bool collisionAllowed(unsigned a,unsigned b) const { return a<32 && b<32 && pair_.allowed[a][b]; }
     bool configureCollision(unsigned a,unsigned b,bool enabled) {
         if(a>=32 || b>=32 || !bodies_.empty()) return false;
         pair_.allowed[a][b]=pair_.allowed[b][a]=enabled; return true;

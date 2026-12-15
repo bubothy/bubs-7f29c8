@@ -1,7 +1,7 @@
 # RCCSERVICE-2026
 Independent fan-made game runtime, not affiliated with Roblox Corporation.
 ## Status
-Phase 4.4c shared coroutine interrupt budgets, v0.5.14-alpha. No game hosting or client compatibility yet.
+Phase 4.4c shared coroutine interrupt budgets, v0.5.15-alpha. No game hosting or client compatibility yet.
 ## Build
 Requires CMake 3.25+ and a C++23 compiler.
 ```sh
@@ -87,3 +87,5 @@ WorldPhysics now supports named collision groups (Default plus up to 31 custom n
 WorldPhysics supports changing named collision rules between simulation steps. Existing bodies are removed and rebuilt from synchronized DataModel state on the next step, discarding cached contacts. Queries during this interval see no bodies; this is a provisional implementation, not seamless runtime parity.
 
 Host raycast options support include/exclude instance roots and descendants, a 256-root limit, and RespectCanCollide-style selection. Empty include lists match nothing. Luau RaycastParams exposure is pending.
+
+Native ray options now select a registered collision group (Default by default), honoring the symmetric collision matrix; unknown names return no hit. Script exposure remains pending.
