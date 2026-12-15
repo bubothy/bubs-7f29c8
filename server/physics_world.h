@@ -11,6 +11,7 @@
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
+#include <Jolt/Physics/Body/BodyLock.h>
 #include <cmath>
 #include <algorithm>
 #include <optional>
@@ -111,14 +112,17 @@ public:
         for(auto own:bodies_) if(own==id) return system_.GetBodyInterface().GetRotation(id);
         return {};
     }
-    struct RayHit { JPH::BodyID body; float fraction; };
+    struct RayHit { JPH::BodyID body; float fraction; JPH::Vec3 normal; };
     std::optional<RayHit> raycast(JPH::RVec3 origin,JPH::Vec3 direction,const JPH::BodyFilter& filter=JPH::BodyFilter{}) const {
         for(int i=0;i<3;++i)
             if(!std::isfinite(origin[i]) || std::abs(origin[i])>100000 || !std::isfinite(direction[i]) || std::abs(direction[i])>100000) return {};
         if(direction.LengthSq()<1e-12f) return {};
         JPH::RayCastResult hit;
         if(!system_.GetNarrowPhaseQuery().CastRay(JPH::RRayCast(origin,direction),hit,{}, {},filter)) return {};
-        return RayHit{hit.mBodyID,hit.mFraction};
+        JPH::BodyLockRead lock(system_.GetBodyLockInterface(),hit.mBodyID);
+        if(!lock.Succeeded()) return {};
+        auto normal=lock.GetBody().GetWorldSpaceSurfaceNormal(hit.mSubShapeID2,origin+direction*hit.mFraction);
+        return RayHit{hit.mBodyID,hit.mFraction,normal};
     }
     bool step() { return system_.Update(1.0f/60.0f,1,&temp_,&jobs_)==JPH::EPhysicsUpdateError::None; }
     std::optional<JPH::RVec3> position(JPH::BodyID id) {
