@@ -175,6 +175,8 @@ int queryWorkspace(lua_State* L,InstanceHandle* h) {
 // One list generates receiver-checked entry points and the lookup table.
 #define PHYSICS_API(X) \
     X(PhysicsService, RegisterCollisionGroup, registerGroup(L,h)) \
+    X(PhysicsService, RenameCollisionGroup, renameGroup(L,h)) \
+    X(PhysicsService, UnregisterCollisionGroup, unregisterGroup(L,h)) \
     X(PhysicsService, IsCollisionGroupRegistered, registeredGroup(L,h)) \
     X(PhysicsService, GetRegisteredCollisionGroups, listGroups(L,h)) \
     X(PhysicsService, CollisionGroupSetCollidable, setRule(L,h)) \
@@ -197,16 +199,25 @@ int registerGroup(lua_State* L,InstanceHandle* h) {
     if(!h->world->registerCollisionGroup(checkedName(L,2))) luaL_error(L,"group registration rejected");
     return 0;
 }
+int renameGroup(lua_State* L,InstanceHandle* h) {
+    if(!h->world->renameCollisionGroup(checkedName(L,2),checkedName(L,3))) luaL_error(L,"group rename rejected");
+    return 0;
+}
+int unregisterGroup(lua_State* L,InstanceHandle* h) {
+    if(!h->world->unregisterCollisionGroup(checkedName(L,2))) luaL_error(L,"group removal rejected");
+    return 0;
+}
 int registeredGroup(lua_State* L,InstanceHandle* h) {
     lua_pushboolean(L,h->world->collisionGroupId(checkedName(L,2)).has_value());
     return 1;
 }
 int listGroups(lua_State* L,InstanceHandle* h) {
     lua_newtable(L);
+    int index=1;
     for(auto& [name,id]:h->world->collisionGroups()) {
         lua_newtable(L);
         lua_pushstring(L,name.c_str()); lua_setfield(L,-2,"name");
-        lua_rawseti(L,-2,id+1);
+        lua_rawseti(L,-2,index++);
     }
     return 1;
 }
