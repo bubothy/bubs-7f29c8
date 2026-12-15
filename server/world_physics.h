@@ -10,7 +10,7 @@ class WorldPhysics {
     std::map<DataModel::Id,Entry> entries_;
 public:
     WorldPhysics(PhysicsLibrary& lib,DataModel& model):model_(model),physics_(lib){}
-    struct RayHit { DataModel::Id instance; DataModel::Vector3 position; double distance; };
+    struct RayHit { DataModel::Id instance; DataModel::Vector3 position; double distance; DataModel::Vector3 normal; };
     std::optional<RayHit> raycast(DataModel::Vector3 origin,DataModel::Vector3 direction) const {
         struct Filter final : JPH::BodyFilter {
             const WorldPhysics& world;
@@ -28,7 +28,7 @@ public:
         for(const auto& [id,e]:entries_) if(e.body==hit->body && model_.get(id)) {
             double t=hit->fraction;
             return RayHit{id,{origin.x+direction.x*t,origin.y+direction.y*t,origin.z+direction.z*t},
-                std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z)*t};
+                std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z)*t,{hit->normal.GetX(),hit->normal.GetY(),hit->normal.GetZ()}};
         }
         return {};
     }
