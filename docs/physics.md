@@ -1,6 +1,35 @@
-# Phase 5 physics in v0.5.17-alpha
+# Phase 5 physics
 
-## Script contract
+## Welded assemblies in v0.5.18-alpha
+
+World-backed Luau sessions support WeldConstraint and NoCollisionConstraint. Part0 and Part1 accept distinct live parts in the same world or nil. Enabled defaults to true. Active is a read-only eligibility check requiring both endpoints and the constraint in Workspace. Destroyed endpoints read as nil. Parent accepts live instances, including ServerStorage for deactivation.
+
+```lua
+local a = Instance.new("Part", workspace)
+local b = Instance.new("Part", workspace)
+b.Position = Vector3.new(6, 0, 0)
+local joint = Instance.new("WeldConstraint", workspace)
+joint.Part0 = a
+joint.Part1 = b
+b.RootPriority = 10
+assert(joint.Active and a:GetRootPart() == b)
+a:ApplyImpulse(Vector3.new(0, a.AssemblyMass, 0))
+```
+
+Queries see the current graph immediately. Before the next host-driven tick, WorldPhysics compares canonical edge sets, discards stale contacts on changes and forms a spanning forest. Duplicate pairs and cycles cannot add redundant fixed joints. Jolt subgroup filters suppress contacts within connected components and between explicit NoCollisionConstraint pairs. Named collision rules still apply. Spatial queries remain independent of pair exclusions.
+
+- GetConnectedParts defaults to immediate welded neighbors. Passing true walks the component. GetRootPart and AssemblyRootPart prefer anchored members, then higher RootPriority (integer −127 to 127), then the smallest live ID.
+- GetMass uses box volume times density 1000. AssemblyMass is infinite for anchored components. AssemblyCenterOfMass and linear velocity use finite mass weights. Angular velocity uses the root. GetVelocityAtPosition includes the rotational term. Velocity setters validate the entire field before updating any member.
+- ApplyImpulse distributes a center impulse by member mass. ApplyImpulseAtPosition adds the moment about the current center. ApplyAngularImpulse queues angular input on the selected body. The solver transmits rotation through fixed joints. Loads are consumed once. Changing connections between submission and simulation can change the receiving assembly.
+- World-backed sessions disable Luau safe-environment import caching because later chunks can change global instance properties after load. The sandbox, library protections and interrupt limits remain in place. Standalone sessions retain their prior configuration.
+
+### Limits and verification
+
+These are constrained box bodies. They do not share a single inertia tensor. Multiple anchors stay in one logical component. Root selection omits massless parts and legacy size heuristics. Rebuilding bodies recaptures current relative poses and can wake unrelated bodies. Direct host weld pairs participate in the solver only. Use instance constraints for script-visible topology. No attachment, hinge, spring, streaming or network-ownership model is provided. Graph queries scan the registry and pair filtering can cost quadratic time at the 256-body cap.
+
+The luau_assemblies CTest drives real Luau jobs through the 60 Hz clock. It checks cyclic and duplicate links, root precedence, failed writes, reparenting, release, destruction, collision exclusion and restoration, and angular impulse response. With gravity disabled, three 1000-unit boxes receiving a 3000-unit center impulse move 0.1 ± 0.002 studs in six ticks. These are engine regression targets, pending independent platform comparison.
+
+## v0.5.17-alpha baseline and script contract
 
 World-backed sessions expose PhysicsService registration, registration checks, group enumeration (name only), pair reads and symmetric pair writes. Default occupies slot zero of 32. Only registered names may be assigned to parts and filters. Unknown pairs read as collidable. Rename and removal are pending. Each DataModel owns the rules. Changing a rule invalidates synchronized Jolt bodies on the next step.
 
@@ -23,7 +52,7 @@ Queries scan current Workspace descendants, including edits before simulation. A
 
 Keep PhysicsLibrary alive across all worlds. Create one WorldPhysics per simulated job and pass a callback to EngineClock::advance(seconds, callback) that selects the matching world by job ID and returns its step() result. Destroy the bridge before retiring its job. The default overload remains script-only. Each fixed tick resumes scheduled coroutines, simulates, then emits frame events. Failure increments simulationFailed and detaches the job. Discard partially synchronized simulations after failure.
 
-Part:ApplyImpulse queues center impulses. Host applyForce accumulates a one-tick force. Default Jolt density is 1000. A 4 × 1 × 2 box receives about 1 unit/s from 8000 impulse units with zero gravity. Host weld and unweld manage up to 256 fixed pairs. Rebuilding a body recreates the joint from current poses. Removing a joint wakes its endpoints. Limitations include internal collisions, per-body velocities, no root selection, no Luau constraint instances and no offset forces. These tests measure engine behavior only. Independent reference measurements remain pending.
+Part:ApplyImpulse queues center impulses. Host applyForce accumulates a one-tick force. Default Jolt density is 1000. A 4 × 1 × 2 box receives about 1 unit/s from 8000 impulse units with zero gravity. Host weld and unweld manage up to 256 fixed pairs. Rebuilding a body recreates the joint from current poses. Removing a joint wakes its endpoints. The v0.5.18-alpha section above supersedes the original assembly limitations. These tests measure engine behavior only. Independent reference measurements remain pending.
 
 ## Development and verification
 

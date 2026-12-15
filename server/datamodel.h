@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <cstddef>
 #include <map>
+#include <set>
+#include <algorithm>
 #include <vector>
 #include <optional>
 #include <string>
@@ -13,15 +15,16 @@ namespace rcc {
 class DataModel {
 public:
     using Id=std::uint64_t;
-    enum class Kind { root, folder, model, part, service, player };
+    enum class Kind { root, folder, model, part, service, player, weld, noCollision };
     struct Vector3 { double x,y,z; bool operator==(const Vector3&) const = default; };
     struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
     using Property=std::variant<std::string,bool,double,Vector3,Color3>;
     struct PartProperties {
-        Vector3 pendingImpulse{};
+        Vector3 pendingImpulse{}, pendingAngular{};
         Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0}, orientation{0,0,0};
         std::string collisionGroup="Default";
         Color3 color{0.64,0.64,0.64};
+        int rootPriority=0;
         bool anchored=false, canCollide=true, canQuery=true;
         double transparency=0, reflectance=0;
     };
@@ -32,6 +35,9 @@ public:
         std::optional<Id> parent;
         PartProperties part{};
         std::uint64_t userId=0;
+        Id part0=0, part1=0;
+        bool enabled=true;
+        bool constraint() const { return kind==Kind::weld || kind==Kind::noCollision; }
     };
     explicit DataModel(std::size_t capacity):capacity_(capacity ? capacity : 1) {
         nodes_.emplace(1,Instance{1,Kind::root,"DataModel",{}});
@@ -44,7 +50,7 @@ public:
         return it->second;
     }
     std::optional<Id> create(Kind kind,std::string_view name,Id parent) {
-        if ((kind!=Kind::folder && kind!=Kind::model && kind!=Kind::part) ||
+        if ((kind!=Kind::folder && kind!=Kind::model && kind!=Kind::part && kind!=Kind::weld && kind!=Kind::noCollision) ||
             name.empty() || name.size()>128 || name.find('\0')!=std::string_view::npos ||
             nodes_.size()>=capacity_ || !nodes_.contains(parent) ||
             next_==std::numeric_limits<Id>::max()) return {};
@@ -85,6 +91,87 @@ public:
         it->second.parent=parent;
         return true;
     }
+    bool endpoint(Id constraint,bool second,Id part) {
+        auto it=nodes_.find(constraint);
+        if(it==nodes_.end() || !it->second.constraint()) return false;
+        auto& c=it->second;
+        if(part && (!nodes_.contains(part) || nodes_.at(part).kind!=Kind::part ||
+                    part==(second?c.part0:c.part1))) return false;
+        (second?c.part1:c.part0)=part;
+        return true;
+    }
+    using Edges=std::set<std::pair<Id,Id>>;
+    struct Topology {
+        Edges welded,excluded;
+        bool operator==(const Topology&) const = default;
+        std::vector<Id> connected(Id start,bool recursive=true) const {
+            std::vector<Id> queue{start};
+            std::set<Id> seen{start};
+            for(std::size_t i=0;i<queue.size();++i) {
+                for(auto [a,b]:welded) {
+                    if(b==queue[i]) std::swap(a,b);
+                    if(a==queue[i] && seen.insert(b).second) queue.push_back(b);
+                }
+                if(!recursive) break;
+            }
+            return queue;
+        }
+    };
+    bool active(const Instance& c,Id ws) const {
+        return c.constraint() && c.enabled && isDescendantOf(c.id,ws) &&
+            isDescendantOf(c.part0,ws) && isDescendantOf(c.part1,ws);
+    }
+    Id workspaceId() const {
+        for(auto& [id,n]:nodes_) if(n.kind==Kind::service && n.name=="Workspace") return id;
+        return 0;
+    }
+    Topology topology() const {
+        Topology graph;
+        auto ws=workspaceId();
+        for(auto& [id,c]:nodes_) if(active(c,ws)) {
+            auto& edges=c.kind==Kind::weld?graph.welded:graph.excluded;
+            edges.emplace(std::min(c.part0,c.part1),std::max(c.part0,c.part1));
+        }
+        return graph;
+    }
+    struct Assembly {
+        Id root=0;
+        double mass=0;
+        Vector3 center{},velocity{},spin{};
+        bool anchored=false;
+    };
+    static double mass(const PartProperties& p) { return 1000*p.size.x*p.size.y*p.size.z; }
+    Assembly assembly(Id id) const {
+        Assembly result;
+        int priority=0;
+        auto members=topology().connected(id);
+        if(members.size()==1) {
+            const auto& p=nodes_.at(id).part;
+            return {id,mass(p),p.position,p.velocity,p.angularVelocity,p.anchored};
+        }
+        for(auto member:members) {
+            const auto& p=nodes_.at(member).part;
+            if(!result.root || (p.anchored && !result.anchored) ||
+               (p.anchored==result.anchored && (p.rootPriority>priority ||
+                (p.rootPriority==priority && member<result.root)))) {
+                priority=p.rootPriority;
+                result.root=member;
+                result.anchored=p.anchored;
+                result.spin=p.angularVelocity;
+            }
+            double m=mass(p);
+            result.mass+=m;
+            auto accumulate=[&](Vector3& sum,Vector3 v) {
+                sum.x+=v.x*m; sum.y+=v.y*m; sum.z+=v.z*m;
+            };
+            accumulate(result.center,p.position);
+            accumulate(result.velocity,p.velocity);
+        }
+        for(auto v:{&result.center,&result.velocity}) {
+            v->x/=result.mass; v->y/=result.mass; v->z/=result.mass;
+        }
+        return result;
+    }
     std::optional<Property> getProperty(Id id,std::string_view key) const {
         auto it=nodes_.find(id);
         if(it==nodes_.end()) return {};
@@ -92,8 +179,11 @@ public:
         if(key=="Name") return Property{n.name};
         if(key=="Gravity" && n.kind==Kind::service && n.name=="Workspace") return Property{gravity_};
         if(key=="UserId" && n.kind==Kind::player) return Property{static_cast<double>(n.userId)};
+        if(n.constraint() && key=="Enabled") return Property{n.enabled};
+        if(n.constraint() && key=="Active") return Property{active(n,workspaceId())};
         if(n.kind!=Kind::part) return {};
         const auto& p=n.part;
+        if(key=="RootPriority") return Property{static_cast<double>(p.rootPriority)};
         if(key=="CollisionGroup") return Property{p.collisionGroup};
         if(key=="Position") return Property{p.position};
         if(key=="Orientation") return Property{p.orientation};
@@ -123,8 +213,20 @@ public:
             if(!s || s->empty() || s->size()>128 || s->find('\0')!=std::string::npos) return false;
             n.name=*s; return true;
         }
+        if(n.constraint() && key=="Enabled") {
+            auto flag=std::get_if<bool>(&value);
+            if(!flag) return false;
+            n.enabled=*flag;
+            return true;
+        }
         if(n.kind!=Kind::part) return false;
         auto& p=n.part;
+        if(key=="RootPriority") {
+            auto v=std::get_if<double>(&value);
+            if(!v || *v < -127 || *v > 127 || std::floor(*v)!=*v) return false;
+            p.rootPriority=static_cast<int>(*v);
+            return true;
+        }
         if(key=="CollisionGroup") {
             auto v=std::get_if<std::string>(&value);
             if(!v || !collisionGroups_.contains(*v)) return false;
@@ -152,7 +254,7 @@ public:
         }
         if(key=="Anchored"||key=="CanCollide"||key=="CanQuery") {
             auto v=std::get_if<bool>(&value); if(!v) return false;
-            if(key=="Anchored" && *v) p.pendingImpulse={};
+            if(key=="Anchored" && *v) { p.pendingImpulse={}; p.pendingAngular={}; }
             (key=="Anchored"?p.anchored:key=="CanQuery"?p.canQuery:p.canCollide)=*v; return true;
         }
         if(key=="Transparency"||key=="Reflectance") {
@@ -161,23 +263,33 @@ public:
         }
         return false;
     }
-    bool applyImpulse(Id id,Vector3 impulse) {
+    struct Impulses { Vector3 linear{}, angular{}; };
+    bool applyImpulse(Id id,Vector3 impulse,Vector3 angular={0,0,0}) {
         auto it=nodes_.find(id);
         if(it==nodes_.end() || it->second.kind!=Kind::part) return false;
         auto& p=it->second.part;
-        if(p.anchored) return true;
-        auto& v=p.pendingImpulse;
-        Vector3 sum{v.x+impulse.x,v.y+impulse.y,v.z+impulse.z};
-        if(!(std::abs(sum.x)<=1e12 && std::abs(sum.y)<=1e12 && std::abs(sum.z)<=1e12)) return false;
-        v=sum;
+        auto sum=[](Vector3 a,Vector3 b){return Vector3{a.x+b.x,a.y+b.y,a.z+b.z};};
+        auto valid=[](Vector3 v){return std::abs(v.x)<=1e12 && std::abs(v.y)<=1e12 && std::abs(v.z)<=1e12;};
+        auto v=sum(p.pendingImpulse,impulse),w=sum(p.pendingAngular,angular);
+        if(!valid(v) || !valid(w)) return false;
+        if(!p.anchored) { p.pendingImpulse=v; p.pendingAngular=w; }
         return true;
+    }
+    Impulses takeImpulses(Id id) {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end()) return {};
+        auto& p=it->second.part;
+        Impulses result{p.pendingImpulse,p.pendingAngular};
+        p.pendingImpulse={};
+        p.pendingAngular={};
+        return result;
     }
     Vector3 takeImpulse(Id id) {
         auto it=nodes_.find(id);
         if(it==nodes_.end()) return {};
-        auto result=it->second.part.pendingImpulse;
+        auto v=it->second.part.pendingImpulse;
         it->second.part.pendingImpulse={};
-        return result;
+        return v;
     }
     unsigned collisionRevision() const { return revision_; }
     bool collisionAllowed(unsigned a,unsigned b) const {

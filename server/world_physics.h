@@ -13,7 +13,37 @@ class WorldPhysics {
     std::optional<unsigned> revision_;
     std::map<DataModel::Id,DataModel::Vector3> forces_;
     std::map<DataModel::Id,Entry> entries_;
-    std::set<std::pair<DataModel::Id,DataModel::Id>> welds_;
+    DataModel::Edges welds_;
+    DataModel::Topology graph_;
+    bool refreshPairs_=true;
+    // A spanning forest holds each rigid component without redundant solver rows.
+    bool synchronizeJoints() {
+        using Id=DataModel::Id;
+        std::map<Id,Id> parent;
+        for(auto& [id,e]:entries_) parent[id]=id;
+        auto root=[&](Id id) {
+            while(parent.at(id)!=id) id=parent.at(id);
+            return id;
+        };
+        for(auto [a,b]:graph_.welded) {
+            auto x=root(a),y=root(b);
+            if(x==y) continue;
+            parent[y]=x;
+            auto& first=entries_.at(a);
+            auto& second=entries_.at(b);
+            if(first.last.anchored && second.last.anchored) continue;
+            if(!physics_.weld(first.body,second.body)) return false;
+        }
+        std::vector<std::pair<JPH::BodyID,JPH::BodyID>> pairs;
+        if(!graph_.welded.empty() || !graph_.excluded.empty()) {
+            for(auto& [id,r]:parent) r=root(id);
+            for(auto& [a,x]:entries_) for(auto& [b,y]:entries_)
+                if(a<b && (parent[a]==parent[b] || graph_.excluded.contains({a,b})))
+                    pairs.emplace_back(x.body,y.body);
+        }
+        physics_.setPairExclusions(pairs);
+        return true;
+    }
 public:
     WorldPhysics(PhysicsLibrary& lib,DataModel& model):model_(model),physics_(lib){}
     bool weld(DataModel::Id a,DataModel::Id b) {
@@ -26,8 +56,6 @@ public:
     bool unweld(DataModel::Id a,DataModel::Id b) {
         if(a>b) std::swap(a,b);
         if(!welds_.erase({a,b})) return false;
-        if(entries_.contains(a) && entries_.contains(b))
-            physics_.unweld(entries_.at(a).body,entries_.at(b).body);
         return true;
     }
     bool registerCollisionGroup(std::string_view name) {
@@ -98,7 +126,14 @@ public:
         auto workspace=model_.getService("Workspace");
         if(!workspace) return false;
         if(!physics_.gravity(std::get<double>(*model_.getProperty(*workspace,"Gravity")))) return false;
-        if(revision_!=model_.collisionRevision()) {
+        auto next=model_.topology();
+        std::erase_if(welds_,[&](auto pair){return !model_.get(pair.first) || !model_.get(pair.second);});
+        for(auto [a,b]:welds_)
+            if(model_.isDescendantOf(a,*workspace) && model_.isDescendantOf(b,*workspace))
+                next.welded.emplace(a,b);
+        if(graph_!=next || revision_!=model_.collisionRevision()) {
+            graph_=std::move(next);
+            refreshPairs_=true;
             // Recreate bodies to invalidate cached contacts before changing layers.
             for(const auto& [id,e]:entries_) physics_.remove(e.body);
             entries_.clear();
@@ -112,6 +147,7 @@ public:
             if(!n || !model_.isDescendantOf(it->first,*workspace) || n->part.collisionGroup!=it->second.last.collisionGroup || n->part.canCollide!=it->second.last.canCollide ||
                n->part.orientation!=it->second.last.orientation || n->part.position!=it->second.last.position || n->part.size!=it->second.last.size ||
                n->part.anchored!=it->second.last.anchored) {
+                refreshPairs_=true;
                 physics_.remove(it->second.body); it=entries_.erase(it);
             } else ++it;
         }
@@ -124,15 +160,12 @@ public:
             if(!body) return false;
             if(!p.anchored && !physics_.velocity(*body,JPH::Vec3(p.velocity.x,p.velocity.y,p.velocity.z))) { physics_.remove(*body); return false; }
             if(!p.anchored && !physics_.angularVelocity(*body,JPH::Vec3(p.angularVelocity.x,p.angularVelocity.y,p.angularVelocity.z))) { physics_.remove(*body); return false; }
+            refreshPairs_=true;
             entries_.emplace(id,Entry{*body,p});
         }
-        std::erase_if(welds_,[&](auto pair){return !model_.get(pair.first) || !model_.get(pair.second);});
-        for(auto [a,b]:welds_) {
-            if(!entries_.contains(a) || !entries_.contains(b)) continue;
-            auto& x=entries_.at(a);
-            auto& y=entries_.at(b);
-            if(x.last.anchored && y.last.anchored) continue;
-            if(!physics_.weld(x.body,y.body)) return false;
+        if(refreshPairs_) {
+            if(!synchronizeJoints()) return false;
+            refreshPairs_=false;
         }
         for(auto& [id,e]:entries_) {
             auto n=model_.get(id);
@@ -145,13 +178,35 @@ public:
                 if(!physics_.velocity(e.body,JPH::Vec3(v.x,v.y,v.z))) return false;
             }
         }
+        // Distribute center impulses by mass so an off-center member does not
+        // introduce spurious torque. Anchored components absorb the impulse.
+        using V=DataModel::Vector3;
+        std::map<DataModel::Id,V> loads,torques;
         for(const auto& [id,e]:entries_) {
-            auto i=model_.takeImpulse(id);
-            if(e.last.anchored) continue;
-            auto it=forces_.find(id);
-            auto f=it==forces_.end()?DataModel::Vector3{}:it->second;
-            if(i==DataModel::Vector3{} && f==DataModel::Vector3{}) continue;
-            if(!physics_.applyLoads(e.body,JPH::Vec3(i.x,i.y,i.z),JPH::Vec3(f.x,f.y,f.z))) return false;
+            auto [impulse,angular]=model_.takeImpulses(id);
+            if(impulse==V{} && angular==V{}) continue;
+            auto members=graph_.connected(id);
+            double mass=0;
+            for(auto member:members) {
+                auto& p=entries_.at(member).last;
+                if(p.anchored) { mass=0; break; }
+                mass+=DataModel::mass(p);
+            }
+            if(!mass) continue;
+            // The fixed joints transmit the angular impulse to the other bodies.
+            torques[id]=angular;
+            for(auto member:members) {
+                double fraction=DataModel::mass(entries_.at(member).last)/mass;
+                auto& v=loads[member];
+                v.x+=fraction*impulse.x;
+                v.y+=fraction*impulse.y;
+                v.z+=fraction*impulse.z;
+            }
+        }
+        for(const auto& [id,e]:entries_) {
+            if(e.last.anchored || (!loads.contains(id) && !forces_.contains(id))) continue;
+            auto i=loads[id],f=forces_[id],t=torques[id];
+            if(!physics_.applyLoads(e.body,JPH::Vec3(i.x,i.y,i.z),JPH::Vec3(f.x,f.y,f.z),JPH::Vec3(t.x,t.y,t.z))) return false;
         }
         forces_.clear();
         if(!physics_.step()) return false;
