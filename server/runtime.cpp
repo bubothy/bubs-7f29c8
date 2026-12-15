@@ -40,6 +40,8 @@ int instanceNew(lua_State* L) {
     DataModel::Kind kind;
     if (cls == "Folder") kind = DataModel::Kind::folder;
     else if (cls == "Model") kind = DataModel::Kind::model;
+    else if (cls == "Attachment") kind = DataModel::Kind::attachment;
+    else if (Mechanism::supported(cls)) kind = DataModel::Kind::mechanism;
     else if (cls == "WeldConstraint") kind = DataModel::Kind::weld;
     else if (cls == "NoCollisionConstraint") kind = DataModel::Kind::noCollision;
     else if (cls == "Part") kind = DataModel::Kind::part;
@@ -97,6 +99,8 @@ int instanceIsA(lua_State* L) {
         using K=DataModel::Kind;
         match=cls=="Instance" || (node->kind==K::root && cls=="DataModel") ||
             (node->kind==K::folder && cls=="Folder") || (node->kind==K::model && cls=="Model") ||
+            (node->kind==K::attachment && cls=="Attachment") ||
+            (node->kind==K::mechanism && (cls=="Constraint" || cls==h->world->mechanism(h->id)->kind)) ||
             (node->kind==K::weld && cls=="WeldConstraint") ||
             (node->kind==K::noCollision && cls=="NoCollisionConstraint") ||
             (node->kind==K::part && (cls=="Part" || cls=="BasePart")) ||
@@ -190,6 +194,20 @@ int playersLookup(lua_State* L) {
     if(id) pushInstance(L,h->world,*id); else lua_pushnil(L);
     return 1;
 }
+void installMechanismEnums(lua_State* L) {
+    auto add=[&](const char* group,std::initializer_list<const char*> names) {
+        lua_newtable(L);
+        for(auto name:names) { lua_pushstring(L,name); lua_setfield(L,-2,name); }
+        lua_setreadonly(L,-1,true);
+        lua_setfield(L,-2,group);
+    };
+    add("RotationOrder",{"XYZ","XZY","YXZ","YZX","ZXY","ZYX"});
+    add("ActuatorType",{"None","Motor","Servo"});
+    add("ActuatorRelativeTo",{"World","Attachment0","Attachment1"});
+    add("PositionAlignmentMode",{"OneAttachment","TwoAttachment"});
+    add("OrientationAlignmentMode",{"OneAttachment","TwoAttachment"});
+}
+#include "frame_bindings.inc"
 #include "physics_bindings.inc"
 int instanceIndex(lua_State* L) {
     auto* h = static_cast<InstanceHandle*>(luaL_checkudata(L, 1, "rcc.Instance"));
@@ -211,7 +229,19 @@ int instanceIndex(lua_State* L) {
         if(method=="Parent") { if(n->parent) pushInstance(L,h->world,*n->parent); else lua_pushnil(L); return 1; }
         if(method=="ClassName") {
             using K=DataModel::Kind;
-            const char* cls=n->kind==K::root?"DataModel":n->kind==K::folder?"Folder":n->kind==K::model?"Model":n->kind==K::weld?"WeldConstraint":n->kind==K::noCollision?"NoCollisionConstraint":n->kind==K::part?"Part":n->kind==K::player?"Player":n->name.c_str();
+            const char* cls=n->name.c_str();
+            switch(n->kind) {
+                case K::root: cls="DataModel"; break;
+                case K::folder: cls="Folder"; break;
+                case K::model: cls="Model"; break;
+                case K::part: cls="Part"; break;
+                case K::player: cls="Player"; break;
+                case K::weld: cls="WeldConstraint"; break;
+                case K::noCollision: cls="NoCollisionConstraint"; break;
+                case K::attachment: cls="Attachment"; break;
+                case K::mechanism: cls=h->world->mechanism(h->id)->kind.c_str(); break;
+                case K::service: break;
+            }
             lua_pushstring(L,cls); return 1;
         }
         if(n->kind==DataModel::Kind::service && n->name=="Players") {
@@ -231,6 +261,15 @@ int instanceIndex(lua_State* L) {
         auto node=h->world->get(h->id);
         if(node && node->kind==DataModel::Kind::service && node->name=="RunService") {
             lua_pushvalue(L,lua_upvalueindex(1));
+            return 1;
+        }
+    }
+    if(method=="Attachment0" || method=="Attachment1") {
+        auto n=h->world->get(h->id);
+        if(n->kind==DataModel::Kind::mechanism) {
+            auto id=method=="Attachment0"?n->part0:n->part1;
+            if(h->world->get(id)) pushInstance(L,h->world,id);
+            else lua_pushnil(L);
             return 1;
         }
     }
@@ -257,6 +296,7 @@ int instanceIndex(lua_State* L) {
         if(auto v=std::get_if<bool>(&*p)) { lua_pushboolean(L,*v); return 1; }
         if(auto v=std::get_if<double>(&*p)) { lua_pushnumber(L,*v); return 1; }
         if(auto v=std::get_if<V>(&*p)) { pushVector(L,*v); return 1; }
+        if(auto v=std::get_if<Frame>(&*p)) { pushFrame(L,*v); return 1; }
         if(auto v=std::get_if<C>(&*p)) { pushValue(L,*v,"rcc.Color3"); return 1; }
     }
     luaL_error(L,"unsupported property or destroyed instance");
@@ -268,6 +308,14 @@ int instanceNewIndex(lua_State* L) {
     if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"property key must be a string");
     const char* key=luaL_checklstring(L,2,&len);
     std::string_view name(key,len);
+    if(name=="Attachment0" || name=="Attachment1") {
+        liveHandle(L,1);
+        auto target=lua_isnil(L,3)?nullptr:liveHandle(L,3);
+        if((target && target->world!=h->world) ||
+           !h->world->attach(h->id,name=="Attachment1",target?target->id:0))
+            luaL_error(L,"invalid attachment");
+        return 0;
+    }
     if(name=="Part0" || name=="Part1") {
         liveHandle(L,1);
         auto target=lua_isnil(L,3)?nullptr:liveHandle(L,3);
@@ -297,6 +345,7 @@ int instanceNewIndex(lua_State* L) {
             case LUA_TNUMBER: value=lua_tonumber(L,3); ok=true; break;
             case LUA_TUSERDATA:
                 if(hasType(L,3,"rcc.Vector3")) { value=*static_cast<V*>(lua_touserdata(L,3)); ok=true; }
+                else if(hasType(L,3,"rcc.CFrame")) { value=*static_cast<Frame*>(lua_touserdata(L,3)); ok=true; }
                 else if(hasType(L,3,"rcc.Color3")) { value=*static_cast<C*>(lua_touserdata(L,3)); ok=true; }
                 break;
             default: break;

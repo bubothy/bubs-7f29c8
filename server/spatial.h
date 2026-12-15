@@ -22,18 +22,9 @@ inline constexpr V axes[3]={{1,0,0},{0,1,0},{0,0,1}};
 struct Box {
     V center,half;
     V basis[3]={{1,0,0},{0,1,0},{0,0,1}};
-    Box(V c,V h):center(c),half(h) {}
-    explicit Box(const DataModel::PartProperties& p):Box(p.position,mul(p.size,0.5)) {
-        // Match the simulation bridge's Rz * Ry * Rx Euler rotation.
-        V angle=mul(p.orientation,std::numbers::pi/180);
-        for(V axis:axes) {
-            double t=dot(axis,angle);
-            if(t==0) continue;
-            double c=std::cos(t),s=std::sin(t);
-            for(V& b:basis)
-                b=add(add(mul(b,c),mul(cross(axis,b),s)),mul(axis,dot(axis,b)*(1-c)));
-        }
-    }
+    Box(V c,V h,const Frame& rotation={}):center(c),half(h),basis{rotation.x,rotation.y,rotation.z} {}
+    explicit Box(const DataModel::PartProperties& p)
+        :Box(p.position,mul(p.size,0.5),Frame::eulerDegrees(p.orientation)) {}
     double extent(V axis) const {
         double result=0;
         for(int i=0;i<3;++i) result+=std::abs(dot(basis[i],axis))*dot(half,axes[i]);
@@ -141,22 +132,22 @@ inline std::optional<SpatialHit> sphere(const Box& box,V origin,V d,double radiu
 } // namespace spatial
 
 inline bool overlapsPart(const DataModel::PartProperties& part,DataModel::Vector3 center,
-                         double radius,DataModel::Vector3 halfSize) {
+                         double radius,DataModel::Vector3 halfSize,const Frame& rotation={}) {
     using namespace spatial;
     Box target(part);
     if(radius>0) {
         V delta=sub(center,target.closest(center));
         return dot(delta,delta)<=radius*radius;
     }
-    return Interval{}.intersect(target,Box(center,halfSize),{});
+    return Interval{}.intersect(target,Box(center,halfSize,rotation),{});
 }
 
 inline std::optional<SpatialHit> castPart(const DataModel::PartProperties& part,
-        DataModel::Vector3 origin,DataModel::Vector3 direction,double radius,DataModel::Vector3 halfSize) {
+        DataModel::Vector3 origin,DataModel::Vector3 direction,double radius,DataModel::Vector3 halfSize,const Frame& rotation={}) {
     using namespace spatial;
     double length=std::sqrt(dot(direction,direction));
     if(!std::isfinite(length) || length==0) return {};
-    Box target(part),moving(origin,halfSize);
+    Box target(part),moving(origin,halfSize,rotation);
     if(radius>0) return sphere(target,origin,direction,radius,length);
     Interval range;
     if(!range.intersect(target,moving,direction) || range.first==0) return {};

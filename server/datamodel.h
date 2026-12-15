@@ -1,4 +1,5 @@
 #pragma once
+#include "mechanisms.h"
 #include <cstdint>
 #include <cstddef>
 #include <map>
@@ -15,10 +16,10 @@ namespace rcc {
 class DataModel {
 public:
     using Id=std::uint64_t;
-    enum class Kind { root, folder, model, part, service, player, weld, noCollision };
-    struct Vector3 { double x,y,z; bool operator==(const Vector3&) const = default; };
+    enum class Kind { root, folder, model, part, service, player, weld, noCollision, attachment, mechanism };
+    using Vector3=V3;
     struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
-    using Property=std::variant<std::string,bool,double,Vector3,Color3>;
+    using Property=std::variant<std::string,bool,double,Vector3,Color3,Frame>;
     struct PartProperties {
         Vector3 pendingImpulse{}, pendingAngular{};
         Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0}, orientation{0,0,0};
@@ -37,6 +38,7 @@ public:
         std::uint64_t userId=0;
         Id part0=0, part1=0;
         bool enabled=true;
+        Frame local{};
         bool constraint() const { return kind==Kind::weld || kind==Kind::noCollision; }
     };
     explicit DataModel(std::size_t capacity):capacity_(capacity ? capacity : 1) {
@@ -50,12 +52,14 @@ public:
         return it->second;
     }
     std::optional<Id> create(Kind kind,std::string_view name,Id parent) {
-        if ((kind!=Kind::folder && kind!=Kind::model && kind!=Kind::part && kind!=Kind::weld && kind!=Kind::noCollision) ||
+        if(kind==Kind::mechanism && !Mechanism::supported(name)) return {};
+        if ((kind!=Kind::attachment && kind!=Kind::mechanism && kind!=Kind::folder && kind!=Kind::model && kind!=Kind::part && kind!=Kind::weld && kind!=Kind::noCollision) ||
             name.empty() || name.size()>128 || name.find('\0')!=std::string_view::npos ||
             nodes_.size()>=capacity_ || !nodes_.contains(parent) ||
             next_==std::numeric_limits<Id>::max()) return {};
         auto id=next_;
         nodes_.emplace(id,Instance{id,kind,std::string(name),parent});
+        if(kind==Kind::mechanism) mechanisms_.try_emplace(id,name);
         ++next_;
         return id;
     }
@@ -90,6 +94,55 @@ public:
             isDescendantOf(parent,id)) return false;
         it->second.parent=parent;
         return true;
+    }
+    const Mechanism* mechanism(Id id) const {
+        auto it=mechanisms_.find(id);
+        return it==mechanisms_.end()?nullptr:&it->second;
+    }
+    bool attach(Id id,bool second,Id attachment) {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end() || it->second.kind!=Kind::mechanism) return false;
+        auto& n=it->second;
+        if(attachment && (!nodes_.contains(attachment) || nodes_.at(attachment).kind!=Kind::attachment ||
+           attachment==(second?n.part0:n.part1))) return false;
+        (second?n.part1:n.part0)=attachment;
+        return true;
+    }
+    Frame partFrame(Id id) const {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end() || it->second.kind!=Kind::part) return {};
+        const auto& p=it->second.part;
+        auto f=Frame::eulerDegrees(p.orientation);
+        f.p=p.position;
+        return f;
+    }
+    Frame worldFrame(const Instance& n) const {
+        return partFrame(n.parent.value_or(0))*n.local;
+    }
+    std::optional<Mechanism> resolve(Id id,Id ws) const {
+        auto settings=mechanism(id);
+        if(!settings || !nodes_.at(id).enabled || !isDescendantOf(id,ws)) return {};
+        auto& n=nodes_.at(id);
+        auto m=*settings;
+        m.id=id;
+        auto bind=[&](Id attachment,Id& body,Frame& frame) {
+            auto it=nodes_.find(attachment);
+            if(it==nodes_.end() || !it->second.parent) return false;
+            body=*it->second.parent;
+            frame=it->second.local;
+            return isDescendantOf(body,ws) && nodes_.at(body).kind==Kind::part;
+        };
+        if(!bind(n.part0,m.a,m.local0)) return {};
+        if(m.needsSecond() && (!bind(n.part1,m.b,m.local1) || m.a==m.b)) return {};
+        if(m.mode=="Servo") m.maxTorque=m.servoTorque;
+        return m;
+    }
+    std::vector<Mechanism> mechanisms() const {
+        std::vector<Mechanism> result;
+        if(mechanisms_.empty()) return result;
+        auto ws=workspaceId();
+        for(auto& [id,settings]:mechanisms_) if(auto m=resolve(id,ws)) result.push_back(*m);
+        return result;
     }
     bool endpoint(Id constraint,bool second,Id part) {
         auto it=nodes_.find(constraint);
@@ -179,7 +232,10 @@ public:
         if(key=="Name") return Property{n.name};
         if(key=="Gravity" && n.kind==Kind::service && n.name=="Workspace") return Property{gravity_};
         if(key=="UserId" && n.kind==Kind::player) return Property{static_cast<double>(n.userId)};
-        if(n.constraint() && key=="Enabled") return Property{n.enabled};
+        if((n.constraint() || n.kind==Kind::mechanism) && key=="Enabled") return Property{n.enabled};
+        if(n.kind==Kind::mechanism) return mechanismProperty(n,key);
+        if(n.kind==Kind::attachment) return attachmentProperty(n,key);
+        if(n.kind==Kind::part && key=="CFrame") return Property{partFrame(id)};
         if(n.constraint() && key=="Active") return Property{active(n,workspaceId())};
         if(n.kind!=Kind::part) return {};
         const auto& p=n.part;
@@ -213,13 +269,22 @@ public:
             if(!s || s->empty() || s->size()>128 || s->find('\0')!=std::string::npos) return false;
             n.name=*s; return true;
         }
-        if(n.constraint() && key=="Enabled") {
+        if((n.constraint() || n.kind==Kind::mechanism) && key=="Enabled") {
             auto flag=std::get_if<bool>(&value);
             if(!flag) return false;
             n.enabled=*flag;
             return true;
         }
+        if(n.kind==Kind::mechanism) return setMechanism(mechanisms_.at(id),key,value);
+        if(n.kind==Kind::attachment) return setAttachment(n,key,value);
         if(n.kind!=Kind::part) return false;
+        if(key=="CFrame") {
+            auto f=std::get_if<Frame>(&value);
+            if(!f || !validFrame(*f)) return false;
+            n.part.position=f->p;
+            n.part.orientation=f->degrees();
+            return true;
+        }
         auto& p=n.part;
         if(key=="RootPriority") {
             auto v=std::get_if<double>(&value);
@@ -347,18 +412,21 @@ public:
     bool removePlayer(std::uint64_t userId) {
         auto id=playerByUserId(userId);
         if(!id) return false;
-        for(auto child:descendants(*id)) nodes_.erase(child);
+        for(auto child:descendants(*id)) eraseNode(child);
         nodes_.erase(*id);
         return true;
     }
     bool destroy(Id id) {
         if (id==root() || !nodes_.contains(id) || (nodes_.at(id).kind==Kind::service || nodes_.at(id).kind==Kind::player)) return false;
         const auto subtree=descendants(id);
-        for (auto child:subtree) nodes_.erase(child);
-        nodes_.erase(id);
+        for (auto child:subtree) eraseNode(child);
+        eraseNode(id);
         return true;
     }
 private:
+#include "mechanism_properties.inc"
+    std::map<Id,Mechanism> mechanisms_;
+    void eraseNode(Id id) { mechanisms_.erase(id); nodes_.erase(id); }
     unsigned revision_=0;
     bool disabled_[32][32]{};
     std::map<std::string,unsigned> collisionGroups_{{"Default",0}};

@@ -80,34 +80,20 @@ int paramsWrite(lua_State* L) {
     return 0;
 }
 
-// Translation-only CFrame subset for box centers.
-int frameNew(lua_State* L) {
-    V center{};
-    if(lua_gettop(L)==1) center=value<V>(L,1,"rcc.Vector3");
-    else if(lua_gettop(L)==3) center={number(L,1),number(L,2),number(L,3)};
-    else if(lua_gettop(L)!=0) luaL_error(L,"expected translation");
-    pushValue(L,center,"rcc.CFrame");
-    return 1;
-}
 void installQueries(lua_State* L,DataModel* world) {
-    for(auto name:{"RaycastParams","OverlapParams","CFrame"}) {
-        bool frame=std::string_view(name)=="CFrame";
-        auto type=frame?"rcc.CFrame":std::string_view(name)=="OverlapParams"?overlapType:rayType;
+    frames::install(L);
+    for(auto name:{"RaycastParams","OverlapParams"}) {
+        auto type=std::string_view(name)=="OverlapParams"?overlapType:rayType;
         luaL_newmetatable(L,type);
         lua_pushstring(L,name); lua_setfield(L,-2,"__metatable");
-        if(!frame) {
-            lua_pushcfunction(L,paramsIndex,"queryRead"); lua_setfield(L,-2,"__index");
-            lua_pushcfunction(L,paramsWrite,"queryWrite"); lua_setfield(L,-2,"__newindex");
-        }
+        lua_pushcfunction(L,paramsIndex,"queryRead"); lua_setfield(L,-2,"__index");
+        lua_pushcfunction(L,paramsWrite,"queryWrite"); lua_setfield(L,-2,"__newindex");
         lua_setreadonly(L,-1,true);
         lua_pop(L,1);
         lua_newtable(L);
-        if(frame) lua_pushcfunction(L,frameNew,"CFrame.new");
-        else {
-            lua_pushlightuserdata(L,world);
-            lua_pushstring(L,type);
-            lua_pushcclosure(L,paramsNew,"paramsNew",2);
-        }
+        lua_pushlightuserdata(L,world);
+        lua_pushstring(L,type);
+        lua_pushcclosure(L,paramsNew,"paramsNew",2);
         lua_setfield(L,-2,"new");
         lua_setreadonly(L,-1,true);
         lua_setglobal(L,name);
@@ -117,6 +103,7 @@ void installQueries(lua_State* L,DataModel* world) {
     for(auto name:{"Include","Exclude"}) { lua_pushstring(L,name); lua_setfield(L,-2,name); }
     lua_setreadonly(L,-1,true);
     lua_setfield(L,-2,"RaycastFilterType");
+    installMechanismEnums(L);
     lua_setreadonly(L,-1,true);
     lua_setglobal(L,"Enum");
 }
@@ -126,7 +113,10 @@ template<Shape shape,bool overlap>
 int queryWorkspace(lua_State* L,InstanceHandle* h) {
     constexpr bool box=shape==Shape::Box;
     constexpr int index=overlap?4:shape==Shape::Ray?4:5;
-    V origin=value<V>(L,2,box?"rcc.CFrame":"rcc.Vector3"),half{},direction{};
+    Frame frame;
+    if constexpr(box) frame=value<Frame>(L,2,"rcc.CFrame");
+    else frame.p=value<V>(L,2,"rcc.Vector3");
+    V origin=frame.p,half{},direction{};
     double radius=0;
     if constexpr(box) {
         auto size=value<V>(L,3,"rcc.Vector3");
@@ -162,12 +152,12 @@ int queryWorkspace(lua_State* L,InstanceHandle* h) {
         });
         if(matched!=p->include) continue;
         if constexpr(overlap) {
-            if(!overlapsPart(part,origin,radius,half)) continue;
+            if(!overlapsPart(part,origin,radius,half,frame)) continue;
             pushInstance(L,&world,id);
             lua_rawseti(L,-2,++count);
             if(count==p->maxParts) break;
         } else {
-            auto hit=castPart(part,origin,direction,radius,half);
+            auto hit=castPart(part,origin,direction,radius,half,frame);
             if(hit && (!best || hit->distance<best->distance)) { best=hit; closest=id; }
         }
     }
@@ -189,6 +179,7 @@ int queryWorkspace(lua_State* L,InstanceHandle* h) {
     X(PhysicsService, GetRegisteredCollisionGroups, listGroups(L,h)) \
     X(PhysicsService, CollisionGroupSetCollidable, setRule(L,h)) \
     X(PhysicsService, CollisionGroupsAreCollidable, readRule(L,h)) \
+    X(Attachment, GetConstraints, attachedConstraints(L,h)) \
     X(Part, GetConnectedParts, connectedParts(L,h)) \
     X(Part, GetRootPart, rootPart(L,h)) \
     X(Part, GetVelocityAtPosition, pointVelocity(L,h)) \
@@ -228,6 +219,18 @@ int setRule(lua_State* L,InstanceHandle* h) {
 int readRule(lua_State* L,InstanceHandle* h) {
     auto a=h->world->collisionGroupId(checkedName(L,2)), b=h->world->collisionGroupId(checkedName(L,3));
     lua_pushboolean(L,!a || !b || h->world->collisionAllowed(*a,*b));
+    return 1;
+}
+int attachedConstraints(lua_State* L,InstanceHandle* h) {
+    lua_newtable(L);
+    int count=0;
+    for(auto id:h->world->descendants(h->world->root())) {
+        auto n=h->world->get(id);
+        if(n->kind==DataModel::Kind::mechanism && (n->part0==h->id || n->part1==h->id)) {
+            pushInstance(L,h->world,id);
+            lua_rawseti(L,-2,++count);
+        }
+    }
     return 1;
 }
 int connectedParts(lua_State* L,InstanceHandle* h) {
@@ -292,6 +295,7 @@ int impulse(lua_State* L,InstanceHandle* h) {
 }
 bool matchesReceiver(InstanceHandle* h,std::string_view owner) {
     auto n=h->world->get(h->id);
+    if(owner=="Attachment") return n && n->kind==DataModel::Kind::attachment;
     return n && (owner=="Part"?n->kind==DataModel::Kind::part:
         n->kind==DataModel::Kind::service && n->name==owner);
 }

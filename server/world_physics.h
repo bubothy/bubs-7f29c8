@@ -1,6 +1,7 @@
 #pragma once
 #include "datamodel.h"
 #include "physics_world.h"
+#include "solver.h"
 #include <map>
 #include <set>
 #include <string>
@@ -10,6 +11,7 @@ class WorldPhysics {
     struct Entry { JPH::BodyID body; DataModel::PartProperties last; };
     DataModel& model_;
     PhysicsWorld physics_;
+    MechanismSolver solver_{physics_};
     std::optional<unsigned> revision_;
     std::map<DataModel::Id,DataModel::Vector3> forces_;
     std::map<DataModel::Id,Entry> entries_;
@@ -135,6 +137,7 @@ public:
             graph_=std::move(next);
             refreshPairs_=true;
             // Recreate bodies to invalidate cached contacts before changing layers.
+            solver_.clear();
             for(const auto& [id,e]:entries_) physics_.remove(e.body);
             entries_.clear();
             for(unsigned a=0;a<32;++a)
@@ -148,6 +151,7 @@ public:
                n->part.orientation!=it->second.last.orientation || n->part.position!=it->second.last.position || n->part.size!=it->second.last.size ||
                n->part.anchored!=it->second.last.anchored) {
                 refreshPairs_=true;
+                solver_.disconnect(it->second.body);
                 physics_.remove(it->second.body); it=entries_.erase(it);
             } else ++it;
         }
@@ -209,6 +213,7 @@ public:
             if(!physics_.applyLoads(e.body,JPH::Vec3(i.x,i.y,i.z),JPH::Vec3(f.x,f.y,f.z),JPH::Vec3(t.x,t.y,t.z))) return false;
         }
         forces_.clear();
+        if(!solver_.update(model_.mechanisms(),entries_)) return false;
         if(!physics_.step()) return false;
         for(auto& [id,e]:entries_) {
             if(e.last.anchored) continue;
