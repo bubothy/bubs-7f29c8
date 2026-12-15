@@ -2,6 +2,8 @@
 #include "datamodel.h"
 #include "physics_world.h"
 #include "solver.h"
+#include "contacts.h"
+#include "inertia.h"
 #include <map>
 #include <set>
 #include <string>
@@ -12,6 +14,7 @@ class WorldPhysics {
     DataModel& model_;
     PhysicsWorld physics_;
     MechanismSolver solver_{physics_};
+    ContactTracker contacts_{physics_,model_};
     std::optional<unsigned> revision_;
     std::map<DataModel::Id,DataModel::Vector3> forces_;
     std::map<DataModel::Id,Entry> entries_;
@@ -182,38 +185,41 @@ public:
                 if(!physics_.velocity(e.body,JPH::Vec3(v.x,v.y,v.z))) return false;
             }
         }
-        // Distribute center impulses by mass so an off-center member does not
-        // introduce spurious torque. Anchored components absorb the impulse.
+        // Consume each component once, combining simultaneous impulses before
+        // solving for a single rigid change of center velocity and spin.
         using V=DataModel::Vector3;
-        std::map<DataModel::Id,V> loads,torques;
+        std::map<DataModel::Id,DataModel::Impulses> pending,loads;
         for(const auto& [id,e]:entries_) {
-            auto [impulse,angular]=model_.takeImpulses(id);
-            if(impulse==V{} && angular==V{}) continue;
-            auto members=graph_.connected(id);
-            double mass=0;
+            auto load=model_.takeImpulses(id);
+            if(load.linear!=V{} || load.angular!=V{}) pending.emplace(id,load);
+        }
+        while(!pending.empty()) {
+            auto members=graph_.connected(pending.begin()->first);
+            V impulse{},angular{};
+            auto accumulate=[](V& a,V b){a.x+=b.x; a.y+=b.y; a.z+=b.z;};
             for(auto member:members) {
-                auto& p=entries_.at(member).last;
-                if(p.anchored) { mass=0; break; }
-                mass+=DataModel::mass(p);
+                auto it=pending.find(member);
+                if(it==pending.end()) continue;
+                accumulate(impulse,it->second.linear);
+                accumulate(angular,it->second.angular);
+                pending.erase(it);
             }
-            if(!mass) continue;
-            // The fixed joints transmit the angular impulse to the other bodies.
-            torques[id]=angular;
-            for(auto member:members) {
-                double fraction=DataModel::mass(entries_.at(member).last)/mass;
-                auto& v=loads[member];
-                v.x+=fraction*impulse.x;
-                v.y+=fraction*impulse.y;
-                v.z+=fraction*impulse.z;
-            }
+            auto a=componentInertia(entries_,members);
+            if(a.anchored || !a.mass) continue;
+            V linear{impulse.x/a.mass,impulse.y/a.mass,impulse.z/a.mass};
+            V spin=a.inertia.solve(angular);
+            for(auto member:members)
+                loads[member]=a.distribute(entries_.at(member).last,linear,spin);
         }
         for(const auto& [id,e]:entries_) {
             if(e.last.anchored || (!loads.contains(id) && !forces_.contains(id))) continue;
-            auto i=loads[id],f=forces_[id],t=torques[id];
+            auto [i,t]=loads[id];
+            auto f=forces_[id];
             if(!physics_.applyLoads(e.body,JPH::Vec3(i.x,i.y,i.z),JPH::Vec3(f.x,f.y,f.z),JPH::Vec3(t.x,t.y,t.z))) return false;
         }
         forces_.clear();
-        if(!solver_.update(model_.mechanisms(),entries_)) return false;
+        if(!solver_.update(model_.mechanisms(),entries_,graph_)) return false;
+        contacts_.prepare(entries_);
         if(!physics_.step()) return false;
         for(auto& [id,e]:entries_) {
             if(e.last.anchored) continue;
@@ -239,6 +245,7 @@ public:
             if(!model_.setProperty(id,"Orientation",degrees)) return false;
             e.last.orientation=model_.get(id)->part.orientation;
         }
+        contacts_.synchronize(entries_);
         return true;
     }
 };

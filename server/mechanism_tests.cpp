@@ -1,31 +1,9 @@
-#include "engine_clock.h"
-#include "world_physics.h"
-#include <iostream>
+#include "physics_fixture.h"
 
 int main() {
-    rcc::PhysicsLibrary library;
-    rcc::JobManager jobs(1);
-    auto job=jobs.create();
-    rcc::EngineClock clock(jobs);
-    if(!job || !jobs.start(*job) || !clock.attach(*job)) return 1;
-    auto& model=*jobs.world(*job);
-    rcc::WorldPhysics world(library,model);
-    auto run=[&](const char* label,const char* source) {
-        auto r=jobs.execute(*job,source);
-        if(r && !r->status && r->accountingOk && r->number==1) return true;
-        std::cerr<<label<<" failed "<<(r?r->category:"job unavailable")<<" value "<<(r?r->number.value_or(-1):-1)<<'\n';
-        return false;
-    };
-    auto step=[&](int ticks) {
-        for(int i=0;i<ticks;++i) {
-            auto report=clock.advance(clock.step,[&](auto id,auto& w) {
-                return id==*job && &w==&model && world.step();
-            });
-            if(!report || report->delivered!=1 || report->simulationFailed) return false;
-        }
-        return true;
-    };
-    if(!run("attachment space",R"(
+    PhysicsFixture fixture;
+    if(!fixture.start()) return 1;
+    if(!fixture.run("attachment space",R"(
         workspace.Gravity=0
         V=Vector3.new
         F=CFrame
@@ -55,7 +33,7 @@ int main() {
         a.CFrame=F.identity
         return 1
     )")) return 2;
-    if(!run("motor",R"(
+    if(!fixture.run("motor",R"(
         rotor,b=body(0,0,false)
         hinge=joint("HingeConstraint",a,b)
         hinge.Name="Pivot"
@@ -71,8 +49,8 @@ int main() {
         hinge.AngularVelocity=2
         hinge.MotorMaxTorque=1e6
         return 1
-    )") || !step(40)) return 3;
-    if(!run("hinge limit",R"(
+    )") || !fixture.step(40)) return 3;
+    if(!fixture.run("hinge limit",R"(
         if math.abs(hinge.CurrentAngle-30)>2 then return hinge.CurrentAngle end
         assert(rotor.Position.Magnitude<0.01)
         hinge.ActuatorType=Enum.ActuatorType.Servo
@@ -80,8 +58,8 @@ int main() {
         hinge.AngularSpeed=3
         hinge.ServoMaxTorque=1e6
         return 1
-    )") || !step(60)) return 4;
-    if(!run("servo",R"(
+    )") || !fixture.step(60)) return 4;
+    if(!fixture.run("servo",R"(
         if math.abs(hinge.CurrentAngle+10)>1 then return hinge.CurrentAngle end
         b:Destroy()
         assert(not hinge.Active and hinge.Attachment1==nil)
@@ -96,22 +74,22 @@ int main() {
         spring.MaxForce=1e6
         assert(not pcall(function() spring.Stiffness=-1 end))
         return 1
-    )") || !step(90)) return 5;
-    if(!run("spring settling",R"(
+    )") || !fixture.step(90)) return 5;
+    if(!fixture.run("spring settling",R"(
         if math.abs(spring.CurrentLength-2)>.02 then return spring.CurrentLength end
         spring.Enabled=false
         block.Position=V(8,0,0)
         block.AssemblyLinearVelocity=V()
         return 1
-    )") || !step(5)) return 6;
-    if(!run("disabled spring",R"(
+    )") || !fixture.step(5)) return 6;
+    if(!fixture.run("disabled spring",R"(
         assert(math.abs(spring.CurrentLength-8)<.01)
         spring.Stiffness=0
         spring.Damping=0
         spring.Enabled=true
         return 1
-    )") || !step(20)) return 7;
-    if(!run("distance stop",R"(
+    )") || !fixture.step(20)) return 7;
+    if(!fixture.run("distance stop",R"(
         assert(spring.CurrentLength<=6.05 and spring.CurrentLength>=.95)
         spring:Destroy()
         block:Destroy()
@@ -122,16 +100,16 @@ int main() {
         force.Force=V(60000,0,0)
         force.ApplyAtCenterOfMass=true
         return 1
-    )") || !step(1)) return 8;
-    if(!run("local force",R"(
+    )") || !fixture.step(1)) return 8;
+    if(!fixture.run("local force",R"(
         assert((p.AssemblyLinearVelocity-V(0,1,0)).Magnitude<.01)
         force.RelativeTo=Enum.ActuatorRelativeTo.Attachment1
         assert(not force.Active)
         force.Attachment1=a
         assert(force.Active)
         return 1
-    )") || !step(1)) return 13;
-    if(!run("second reference frame",R"(
+    )") || !fixture.step(1)) return 13;
+    if(!fixture.run("second reference frame",R"(
         assert((p.AssemblyLinearVelocity-V(1,1,0)).Magnitude<.02)
         force.Enabled=false
         linear=joint("LinearVelocity",d,nil)
@@ -142,8 +120,8 @@ int main() {
         spin.AngularVelocity=V(0,0,2)
         spin.MaxTorque=1e6
         return 1
-    )") || !step(12)) return 9;
-    if(!run("velocity targets",R"(
+    )") || !fixture.step(12)) return 9;
+    if(!fixture.run("velocity targets",R"(
         assert((p.AssemblyLinearVelocity-V(3,0,0)).Magnitude<.01)
         assert(math.abs(p.AssemblyAngularVelocity.Z-2)<.01)
         spin:Destroy()
@@ -159,8 +137,8 @@ int main() {
         rot.MaxTorque=1e7
         rot.CFrame=F.Angles(0,.75,0)
         return 1
-    )") || !step(90)) return 10;
-    if(!run("world alignment",R"(
+    )") || !fixture.step(90)) return 10;
+    if(!fixture.run("world alignment",R"(
         assert((p.Position-pos.Position).Magnitude<.02)
         assert(p.CFrame:AngleBetween(rot.CFrame)<.01)
         pos.Attachment1=a
@@ -169,14 +147,14 @@ int main() {
         rot.Mode=Enum.OrientationAlignmentMode.TwoAttachment
         base.CFrame=F.new(8,2,0)*F.Angles(.2,.1,.3)
         return 1
-    )") || !step(90)) return 11;
-    if(!run("two attachment alignment",R"(
+    )") || !fixture.step(90)) return 11;
+    if(!fixture.run("two attachment alignment",R"(
         assert(d.WorldCFrame:FuzzyEq(a.WorldCFrame,.02))
         a.Parent=game:GetService("ServerStorage")
         assert(not pos.Active and not rot.Active)
         d:Destroy()
         assert(rot.Attachment0==nil)
         return 1
-    )") || !step(1)) return 12;
+    )") || !fixture.step(1)) return 12;
     return 0;
 }
