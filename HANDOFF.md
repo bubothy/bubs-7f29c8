@@ -1,0 +1,5 @@
+# Agent handoff
+Read AGENTS.md first. Reconcile main and all relevant open PRs/branches before edits. Last audited baseline: bcf097503623e561c3563afc884621c2f8aed26d (v0.5.20-alpha), CI run 49658696504 successful. Uncommitted Codex work is unknown.
+Next action: after governance PR review, prepare MB-001 integration branch from current main. Inventory physics source/tests and existing branches, establish reproducible baseline, then write interface contracts and dependency graph before implementation. Do not start with a wholesale rewrite.
+Current blockers: no fresh local build or independent platform reference measurements recorded in this audit. No hosting/client compatibility. No source changes in governance checkpoint.
+At every stop record branch/head SHA, changed files, commands and outcomes, CI links, unresolved conflicts, next smallest actionable step, and whether work is committed/pushed. Never include secrets. If tools are unavailable, document exactly what could not be verified.
