@@ -152,7 +152,7 @@ public:
             auto n=model_.get(it->first);
             if(!n || !model_.isDescendantOf(it->first,*workspace) || n->part.collisionGroup!=it->second.last.collisionGroup || n->part.canCollide!=it->second.last.canCollide ||
                n->part.orientation!=it->second.last.orientation || n->part.position!=it->second.last.position || n->part.size!=it->second.last.size ||
-               n->part.anchored!=it->second.last.anchored) {
+               n->part.material!=it->second.last.material || n->part.anchored!=it->second.last.anchored) {
                 refreshPairs_=true;
                 solver_.disconnect(it->second.body);
                 physics_.remove(it->second.body); it=entries_.erase(it);
@@ -162,8 +162,10 @@ public:
             auto n=model_.get(id);
             if(n->kind!=DataModel::Kind::part || entries_.contains(id)) continue;
             const auto& p=n->part;
+            std::optional<PhysicsWorld::Material> material;
+            if(p.material) material=PhysicsWorld::Material{static_cast<float>(p.material->density),static_cast<float>(p.material->friction),static_cast<float>(p.material->restitution)};
             auto body=physics_.box(JPH::RVec3(p.position.x,p.position.y,p.position.z),
-                JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide,JPH::Quat::sEulerAngles(JPH::Vec3(p.orientation.x*0.0174532925199433,p.orientation.y*0.0174532925199433,p.orientation.z*0.0174532925199433)),model_.collisionGroupId(p.collisionGroup).value_or(0));
+                JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide,JPH::Quat::sEulerAngles(JPH::Vec3(p.orientation.x*0.0174532925199433,p.orientation.y*0.0174532925199433,p.orientation.z*0.0174532925199433)),model_.collisionGroupId(p.collisionGroup).value_or(0),material);
             if(!body) return false;
             if(!p.anchored && !physics_.velocity(*body,JPH::Vec3(p.velocity.x,p.velocity.y,p.velocity.z))) { physics_.remove(*body); return false; }
             if(!p.anchored && !physics_.angularVelocity(*body,JPH::Vec3(p.angularVelocity.x,p.angularVelocity.y,p.angularVelocity.z))) { physics_.remove(*body); return false; }

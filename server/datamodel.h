@@ -20,7 +20,12 @@ public:
     using Vector3=V3;
     struct Color3 { double r,g,b; bool operator==(const Color3&) const = default; };
     using Property=std::variant<std::string,bool,double,Vector3,Color3,Frame,V2>;
+    struct PhysicalMaterial {
+        double density=1000, friction=.2, restitution=0;
+        bool operator==(const PhysicalMaterial&) const = default;
+    };
     struct PartProperties {
+        std::optional<PhysicalMaterial> material;
         Vector3 pendingImpulse{}, pendingAngular{};
         Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0}, orientation{0,0,0};
         std::string collisionGroup="Default";
@@ -230,7 +235,16 @@ public:
         Vector3 center{},velocity{},spin{};
         bool anchored=false;
     };
-    static double mass(const PartProperties& p) { return 1000*p.size.x*p.size.y*p.size.z; }
+    bool setPhysicalMaterial(Id id,std::optional<PhysicalMaterial> m) {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end() || it->second.kind!=Kind::part) return false;
+        if(m && (!std::isfinite(m->density) || m->density<.01 || m->density>100000 ||
+                 !std::isfinite(m->friction) || m->friction<0 || m->friction>2 ||
+                 !std::isfinite(m->restitution) || m->restitution<0 || m->restitution>1)) return false;
+        it->second.part.material=m;
+        return true;
+    }
+    static double mass(const PartProperties& p) { return (p.material?p.material->density:1000)*p.size.x*p.size.y*p.size.z; }
     Assembly assembly(Id id) const {
         Assembly result;
         int priority=0;
