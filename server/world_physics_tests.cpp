@@ -28,5 +28,9 @@ int main(){
     if(model.get(*box)->part.angularVelocity.y<2) return 17;
     if(!model.setProperty(*box,"CanCollide",false)||!bridge.step()) return 18;
     if(model.get(*box)->part.angularVelocity.y<2) return 19;
+    if(!model.setProperty(*box,"AssemblyAngularVelocity",V{0,0,0})||!model.setProperty(*box,"Orientation",V{0,30,0})||!bridge.step()) return 20;
+    if(std::abs(model.get(*box)->part.orientation.y-30)>0.1) return 21;
+    if(!model.setProperty(*box,"CanCollide",true)||!bridge.step()) return 22;
+    if(std::abs(model.get(*box)->part.orientation.y-30)>0.1) return 23;
     return 0;
 }

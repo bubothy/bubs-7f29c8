@@ -17,7 +17,7 @@ public:
         for(auto it=entries_.begin();it!=entries_.end();) {
             auto n=model_.get(it->first);
             if(!n || !model_.isDescendantOf(it->first,*workspace) || n->part.canCollide!=it->second.last.canCollide ||
-               n->part.position!=it->second.last.position || n->part.size!=it->second.last.size ||
+               n->part.orientation!=it->second.last.orientation || n->part.position!=it->second.last.position || n->part.size!=it->second.last.size ||
                n->part.anchored!=it->second.last.anchored) {
                 physics_.remove(it->second.body); it=entries_.erase(it);
             } else ++it;
@@ -27,7 +27,7 @@ public:
             if(n->kind!=DataModel::Kind::part || entries_.contains(id)) continue;
             const auto& p=n->part;
             auto body=physics_.box(JPH::RVec3(p.position.x,p.position.y,p.position.z),
-                JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide);
+                JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide,JPH::Quat::sEulerAngles(JPH::Vec3(p.orientation.x*0.0174532925199433,p.orientation.y*0.0174532925199433,p.orientation.z*0.0174532925199433)));
             if(!body) return false;
             if(!p.anchored && !physics_.velocity(*body,JPH::Vec3(p.velocity.x,p.velocity.y,p.velocity.z))) { physics_.remove(*body); return false; }
             if(!p.anchored && !physics_.angularVelocity(*body,JPH::Vec3(p.angularVelocity.x,p.angularVelocity.y,p.angularVelocity.z))) { physics_.remove(*body); return false; }
@@ -62,6 +62,12 @@ public:
             DataModel::Vector3 spin{angular->GetX(),angular->GetY(),angular->GetZ()};
             if(!model_.setProperty(id,"AssemblyAngularVelocity",spin)) return false;
             e.last.angularVelocity=spin;
+            auto q=physics_.rotation(e.body);
+            if(!q) return false;
+            auto angles=q->GetEulerAngles();
+            DataModel::Vector3 degrees{angles.GetX()*57.2957795130823,angles.GetY()*57.2957795130823,angles.GetZ()*57.2957795130823};
+            if(!model_.setProperty(id,"Orientation",degrees)) return false;
+            e.last.orientation=model_.get(id)->part.orientation;
         }
         return true;
     }
