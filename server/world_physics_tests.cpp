@@ -121,5 +121,27 @@ int main(){
         if(scene.get(b)->part.position.y>4.5) return 63;
         if(!simulation.weld(a,b) || !simulation.step() || !scene.destroy(a) || !simulation.step()) return 64;
     }
+    {
+        rcc::DataModel scene(16);
+        auto ws=*scene.getService("Workspace");
+        auto part=*scene.create(rcc::DataModel::Kind::part,"Material",ws);
+        if(!scene.setProperty(ws,"Gravity",0.0) ||
+           !scene.setProperty(part,"Size",V{1,1,1})) return 65;
+        using M=rcc::DataModel::PhysicalMaterial;
+        if(!scene.setPhysicalMaterial(part,M{2000,.4,.1})) return 66;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-2000)>0.01) return 67;
+        if(scene.setPhysicalMaterial(part,M{-1,.4,.1}) ||
+           scene.setPhysicalMaterial(part,M{2000,3,.1}) ||
+           scene.setPhysicalMaterial(part,M{2000,.4,2})) return 68;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-2000)>0.01) return 69;
+        rcc::WorldPhysics simulation(lib,scene);
+        if(!simulation.step()) return 70;
+        if(!scene.setPhysicalMaterial(part,M{500,.2,0}) ||
+           !simulation.step()) return 71;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-500)>0.01) return 72;
+        if(!scene.setPhysicalMaterial(part,std::nullopt) ||
+           !simulation.step()) return 73;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-1000)>0.01) return 74;
+    }
     return 0;
 }
