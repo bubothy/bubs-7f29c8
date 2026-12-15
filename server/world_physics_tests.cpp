@@ -56,6 +56,9 @@ int main(){
         if(!other.setProperty(*ground,"Anchored",true)||!other.setProperty(*ground,"Size",V{40,2,40})||!other.setProperty(*ground,"Position",V{0,-1,0})||!other.setProperty(*falling,"Position",V{0,5,0})) return 32;
         rcc::WorldPhysics grouped(lib,other);
         if(!grouped.registerCollisionGroup("Ghost")||grouped.registerCollisionGroup("Ghost")||!grouped.configureCollision("Default","Ghost",false)||!grouped.assignCollisionGroup(*falling,"Ghost")) return 33;
+        if(std::get<std::string>(*other.getProperty(*falling,"CollisionGroup"))!="Ghost") return 47;
+        if(other.setProperty(*falling,"CollisionGroup",std::string("Unknown"))) return 48;
+        if(!other.getService("PhysicsService")) return 49;
         for(int i=0;i<30;++i) if(!grouped.step()) return 34;
         if(other.get(*falling)->part.position.y>-2) return 35;
         rcc::WorldPhysics::RayOptions ghost;
