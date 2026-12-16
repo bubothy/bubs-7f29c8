@@ -1,4 +1,5 @@
 #include "physics_world.h"
+#include <algorithm>
 int main() {
     rcc::PhysicsLibrary library;
     rcc::PhysicsWorld world(library);
@@ -35,6 +36,28 @@ int main() {
            !materials.applyLoads(*heavy,JPH::Vec3(10,0,0),JPH::Vec3::sZero())) return 42;
         auto a=materials.velocity(*light), b=materials.velocity(*heavy);
         if(!a || !b || std::abs(a->GetX()-1.0f)>.001f || std::abs(b->GetX()-.5f)>.001f) return 43;
+    }
+    // Compare material response under identical contact conditions.
+    {
+        rcc::PhysicsWorld contacts(library);
+        using M=rcc::PhysicsWorld::Material;
+        auto make=[&](float x,float friction,float bounce,bool fixed) {
+            return contacts.box(JPH::RVec3(x,fixed?-1:5,0),
+                fixed?JPH::Vec3(4,1,4):JPH::Vec3(.5f,.5f,.5f),
+                fixed,true,JPH::Quat::sIdentity(),0,M{1000,friction,bounce});
+        };
+        auto floorA=make(-10,0,0,true), floorB=make(10,0,.9f,true);
+        auto a=make(-10,0,0,false), b=make(10,0,.9f,false);
+        if(!floorA || !floorB || !a || !b) return 44;
+        float reboundA=0,reboundB=0;
+        for(int i=0;i<40;++i) {
+            if(!contacts.step()) return 45;
+            auto va=contacts.velocity(*a), vb=contacts.velocity(*b);
+            if(!va || !vb) return 46;
+            reboundA=std::max(reboundA,va->GetY());
+            reboundB=std::max(reboundB,vb->GetY());
+        }
+        if(reboundB<5 || reboundB<reboundA+5) return 47;
     }
     return 0;
 }
