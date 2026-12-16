@@ -222,9 +222,17 @@ int main() {
         auto ball=world.sphere(JPH::RVec3(0,5,0),1,false);
         if(!floor || !ball) return 100;
         world.setPairExclusions({{*floor,*ball}});
+        // Prove the exclusion actually takes effect before testing its removal.
+        for(int i=0;i<30;++i) if(!world.step()) return 103;
+        auto excluded=world.position(*ball);
+        if(!excluded || excluded->GetY()>-2) return 104;
+        // Use a fresh pair to verify restoration without relying on teleportation.
+        auto second=world.sphere(JPH::RVec3(2,5,0),1,false);
+        if(!second) return 105;
+        world.setPairExclusions({{*floor,*second}});
         world.setPairExclusions({});
         for(int i=0;i<180;++i) if(!world.step()) return 101;
-        auto p=world.position(*ball);
+        auto p=world.position(*second);
         if(!p || std::abs(p->GetY()-1)>.15f) return 102;
     }
     return 0;
