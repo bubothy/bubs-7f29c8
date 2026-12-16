@@ -1,5 +1,5 @@
 # Mega-batch development
-MB-001: Phase 5 physics completion candidate. Status planned. Candidate release v0.6.0-alpha only if Phase 5 exit gates pass; otherwise retain 0.5.x.
+MB-001: Phase 5 physics completion candidate. Status in progress. Candidate release v0.6.0-alpha only if Phase 5 exit gates pass; otherwise retain 0.5.x.
 | Workstream | Deliverable | Acceptance |
 |---|---|---|
 | A | Collision group lifecycle | Rename/remove, assignment and filter invariants |
@@ -34,3 +34,6 @@ Approximately 90% maturity is a planning target only; no percentage substitutes 
 | Networking readiness | Stable identities, serializable physics state, authority boundary and snapshot contract reviewed |
 
 Deferred candidates: advanced adaptive stepping, extreme-scale optimization, rare constraint cases, specialized geometry, exhaustive compatibility and hardware-specific tuning. Defer only after required behavior passes and dependency impact is reviewed; record owner, rationale, follow-up phase and regression coverage. No deferral of safety or correctness defects. Before coding, inventory source/tests and concurrent branches, establish baseline and numeric tolerances. Follow QUALITY_GATES.md; no merge or release without exact-head CI and independent review.
+
+## Accelerated execution policy
+Owner approved 2026-12-16. Batch 10–25 related tasks where feasible; retain atomic commits and mandatory gates. Parallel lanes: geometry/query contracts, materials/assemblies, simulation/performance, safety/QA, independent reference evidence, replication readiness. Shared interfaces have one owner; dependent tasks integrate in order. Target 4–6 workers only where actually available. Run targeted checks during development and full exact-head CI at integration; no skipped tests or relaxed tolerances. Resolve regressions within the batch. Record completed, pending and blocked tasks with evidence. No phase consolidation or automatic phase advancement.
