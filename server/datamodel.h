@@ -24,7 +24,7 @@ public:
         double density=1000, friction=.2, restitution=0;
         bool operator==(const PhysicalMaterial&) const = default;
     };
-    enum class Shape { box, sphere, cylinder };
+    enum class Shape { box, sphere, cylinder, capsule };
     struct PartProperties {
         Shape shape=Shape::box;
         std::optional<PhysicalMaterial> material;
@@ -255,17 +255,25 @@ public:
         return std::isfinite(v.x) && std::isfinite(v.y) && v.x>=0.1 && v.x<=20000 &&
             v.y>=0.1 && v.y<=20000 && v.x==v.z;
     }
+    static bool capsuleSize(Vector3 v) {
+        return cylinderSize(v) && v.y-v.x>=0.1;
+    }
     bool setShape(Id id,Shape shape) {
         auto it=nodes_.find(id);
         if(it==nodes_.end() || it->second.kind!=Kind::part) return false;
         if(shape!=Shape::box &&
            !(shape==Shape::sphere && sphereSize(it->second.part.size)) &&
-           !(shape==Shape::cylinder && cylinderSize(it->second.part.size))) return false;
+           !(shape==Shape::cylinder && cylinderSize(it->second.part.size)) &&
+           !(shape==Shape::capsule && capsuleSize(it->second.part.size))) return false;
         it->second.part.shape=shape;
         return true;
     }
     static double mass(const PartProperties& p) {
         const double volume=p.size.x*p.size.y*p.size.z;
+        if(p.shape==Shape::capsule) {
+            const double r=p.size.x/2, length=p.size.y-p.size.x;
+            return (p.material?p.material->density:1000)*3.14159265358979323846*r*r*(length+4*r/3);
+        }
         return (p.material?p.material->density:1000)*volume*(p.shape==Shape::sphere?0.523598775598298873:p.shape==Shape::cylinder?0.78539816339744831:1.0);
     }
     Assembly assembly(Id id) const {
@@ -379,7 +387,7 @@ public:
             auto v=std::get_if<Vector3>(&value);
             if(!v || !std::isfinite(v->x)||!std::isfinite(v->y)||!std::isfinite(v->z)) return false;
             if(key=="Size") {
-                if(v->x<=0||v->y<=0||v->z<=0 || (p.shape==Shape::sphere && !sphereSize(*v)) || (p.shape==Shape::cylinder && !cylinderSize(*v))) return false;
+                if(v->x<=0||v->y<=0||v->z<=0 || (p.shape==Shape::sphere && !sphereSize(*v)) || (p.shape==Shape::cylinder && !cylinderSize(*v)) || (p.shape==Shape::capsule && !capsuleSize(*v))) return false;
                 p.size=*v;
             } else if(key=="AssemblyLinearVelocity" || key=="AssemblyAngularVelocity") {
                 if(std::abs(v->x)>10000||std::abs(v->y)>10000||std::abs(v->z)>10000) return false;

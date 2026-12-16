@@ -236,5 +236,25 @@ int main(){
         if(!simulation.applyForce(id,V{mass*60,0,0}) || !simulation.step() ||
            std::abs(scene.get(id)->part.velocity.x-1)>0.05) return 103;
     }
+    {
+        rcc::DataModel scene(16);
+        auto ws=*scene.getService("Workspace");
+        auto id=*scene.create(rcc::DataModel::Kind::part,"Capsule",ws);
+        using S=rcc::DataModel::Shape;
+        if(!scene.setProperty(id,"Size",V{2,4,2}) || !scene.setShape(id,S::capsule) ||
+           scene.setProperty(id,"Size",V{2,2,2}) || !scene.setProperty(ws,"Gravity",0.0)) return 104;
+        const double mass=10471.975511966;
+        auto p=scene.get(id)->part;
+        if(std::abs(rcc::DataModel::mass(p)-mass)>0.01) return 105;
+        rcc::Tensor tensor;
+        tensor.addBox(p);
+        if(std::abs(tensor.yy-mass*.46)>0.01 ||
+           std::abs(tensor.xx-mass*(.6*(.25+1.0/3)+.4*2.15))>0.01) return 106;
+        rcc::WorldPhysics simulation(lib,scene);
+        if(!simulation.step() || simulation.raycast(V{.9,1.9,-3},V{0,0,6})) return 107;
+        if(!simulation.raycast(V{0,3,0},V{0,-6,0})) return 108;
+        if(!simulation.applyForce(id,V{mass*60,0,0}) || !simulation.step() ||
+           std::abs(scene.get(id)->part.velocity.x-1)>0.05) return 109;
+    }
     return 0;
 }

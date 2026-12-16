@@ -171,6 +171,8 @@ public:
                 ?physics_.sphere(position,static_cast<float>(p.size.x/2),p.anchored,p.canCollide,rotation,group,material)
                 :p.shape==DataModel::Shape::cylinder
                 ?physics_.cylinder(position,static_cast<float>(p.size.y/2),static_cast<float>(p.size.x/2),p.anchored,p.canCollide,rotation,group,material)
+                :p.shape==DataModel::Shape::capsule
+                ?physics_.capsule(position,static_cast<float>((p.size.y-p.size.x)/2),static_cast<float>(p.size.x/2),p.anchored,p.canCollide,rotation,group,material)
                 :physics_.box(position,JPH::Vec3(static_cast<float>(p.size.x/2),static_cast<float>(p.size.y/2),static_cast<float>(p.size.z/2)),p.anchored,p.canCollide,rotation,group,material);
             if(!body) return false;
             if(!p.anchored && !physics_.velocity(*body,JPH::Vec3(p.velocity.x,p.velocity.y,p.velocity.z))) { physics_.remove(*body); return false; }
