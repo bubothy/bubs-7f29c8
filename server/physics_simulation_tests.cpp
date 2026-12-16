@@ -59,5 +59,26 @@ int main() {
         }
         if(reboundB<5 || reboundB<reboundA+5) return 47;
     }
+    // Identical sliding bodies should decelerate differently on rough surfaces.
+    {
+        rcc::PhysicsWorld sliding(library);
+        using M=rcc::PhysicsWorld::Material;
+        auto make=[&](float z,float friction,bool fixed) {
+            return sliding.box(JPH::RVec3(0,fixed?-1:.5f,z),
+                fixed?JPH::Vec3(40,1,4):JPH::Vec3(.5f,.5f,.5f),
+                fixed,true,JPH::Quat::sIdentity(),0,M{1000,friction,0});
+        };
+        auto floorA=make(-10,0,true), floorB=make(10,1,true);
+        auto a=make(-10,0,false), b=make(10,1,false);
+        if(!floorA || !floorB || !a || !b) return 48;
+        if(!sliding.velocity(*a,JPH::Vec3(20,0,0)) ||
+           !sliding.velocity(*b,JPH::Vec3(20,0,0))) return 49;
+        for(int i=0;i<30;++i) if(!sliding.step()) return 50;
+        auto va=sliding.velocity(*a), vb=sliding.velocity(*b);
+        auto pa=sliding.position(*a), pb=sliding.position(*b);
+        if(!va || !vb || !pa || !pb) return 51;
+        if(va->GetX()<15 || std::abs(vb->GetX())>va->GetX()-5 ||
+           pa->GetX()<pb->GetX()+2) return 52;
+    }
     return 0;
 }
