@@ -80,5 +80,22 @@ int main() {
         if(va->GetX()<15 || std::abs(vb->GetX())>va->GetX()-5 ||
            pa->GetX()<pb->GetX()+2) return 52;
     }
+    // Native sphere geometry: validation, density response and resting contact.
+    {
+        rcc::PhysicsWorld spheres(library);
+        using M=rcc::PhysicsWorld::Material;
+        if(spheres.sphere(JPH::RVec3(0,5,0),0,false) ||
+           spheres.sphere(JPH::RVec3(0,5,0),-1,false)) return 53;
+        auto ground=spheres.box(JPH::RVec3(0,-1,0),JPH::Vec3(20,1,20),true);
+        auto ball=spheres.sphere(JPH::RVec3(0,5,0),1,false,true,JPH::Quat::sIdentity(),0,M{10,.2f,0});
+        if(!ground || !ball) return 54;
+        if(!spheres.applyLoads(*ball,JPH::Vec3(41.887902f,0,0),JPH::Vec3::sZero())) return 55;
+        auto v=spheres.velocity(*ball);
+        if(!v || std::abs(v->GetX()-1)>0.01) return 56;
+        if(!spheres.velocity(*ball,JPH::Vec3::sZero())) return 57;
+        for(int i=0;i<300;++i) if(!spheres.step()) return 58;
+        auto pos=spheres.position(*ball);
+        if(!pos || std::abs(pos->GetY()-1)>0.15) return 59;
+    }
     return 0;
 }
