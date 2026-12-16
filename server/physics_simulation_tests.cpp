@@ -165,5 +165,21 @@ int main() {
         if(!a || a->body!=*ball || std::abs(a->fraction-1.0f/3)>.01f) return 85;
         if(!b || b->body!=*cylinder || std::abs(b->fraction-1.0f/3)>.01f) return 86;
     }
+    // Rounded capsule ends and non-box convex hulls reject empty AABB corners.
+    {
+        rcc::PhysicsWorld queries(library);
+        auto capsule=queries.capsule(JPH::RVec3(0,0,0),1,1,true);
+        JPH::Array<JPH::Vec3> points;
+        for(auto p : {JPH::Vec3(0,0,0),JPH::Vec3(2,0,0),JPH::Vec3(0,2,0),JPH::Vec3(0,0,2)})
+            points.push_back(p);
+        auto hull=queries.convex(JPH::RVec3(5,0,0),points,true);
+        if(!capsule || !hull) return 87;
+        if(queries.raycast(JPH::RVec3(.9f,1.9f,-3),JPH::Vec3(0,0,6))) return 88;
+        if(queries.raycast(JPH::RVec3(6.5f,1.5f,-3),JPH::Vec3(0,0,6))) return 89;
+        auto a=queries.raycast(JPH::RVec3(0,3,0),JPH::Vec3(0,-6,0));
+        auto b=queries.raycast(JPH::RVec3(5.5f,.5f,-3),JPH::Vec3(0,0,6));
+        if(!a || a->body!=*capsule || std::abs(a->fraction-1.0f/6)>.01f) return 90;
+        if(!b || b->body!=*hull || std::abs(b->fraction-.5f)>.01f) return 91;
+    }
     return 0;
 }
