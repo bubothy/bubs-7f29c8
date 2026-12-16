@@ -1,0 +1,6 @@
+# AUTO-DEV-001 FREE
+Owner approved 2026-12-16. Permanent policy: zero additional spending; no paid AI, runners, hosting or purchases. Preserve all 21 phases and mandatory gates. GPT-6.2 Instant is interactive only; no external invocation or browser automation.
+
+Initial implementation is deliberately disabled. The workflow requires explicit repository variable AUTO_DEV_FREE_ENABLED=true and public visibility. Before enabling, owner must verify billing settings, standard runner eligibility and storage limits; public visibility must never be changed merely to enable automation. The JSON policy is a governance record, not a billing enforcement API. Private repositories fail closed. No automatic retries, writes, merges, artifacts, or agent calls. Workflow-run input is treated as untrusted: no checkout, no execution of upstream code, read-only token, numeric run ID and validated commit SHA. Reports identify failed steps, not full compiler diagnostics. The queue is persistent but manually maintained until a reviewed state transition implementation exists.
+
+Next acceptance: validate workflow on a trusted test event, add bounded log classification, deduplicate persisted events, implement dependency-aware queue transitions and verify actual billing controls. Never treat CI success as independent review or phase exit. No changes to existing Bootstrap CI.

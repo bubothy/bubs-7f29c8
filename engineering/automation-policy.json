@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "enabled": false,
+  "additionalBudgetUSD": 0,
+  "paidAI": false,
+  "paidRunners": false,
+  "paidHosting": false,
+  "autoPurchase": false,
+  "allowedRepositoryVisibility": "public",
+  "maxDiagnosticJobsPerEvent": 1,
+  "automaticRetries": 0,
+  "mandatoryReview": true,
+  "roadmapPhases": 21
+}

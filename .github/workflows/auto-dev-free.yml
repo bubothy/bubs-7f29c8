@@ -1,0 +1,45 @@
+name: AUTO-DEV-001 FREE
+on:
+  workflow_run:
+    workflows: ["Bootstrap CI"]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: auto-dev-free-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.event.repository.private == false && vars.AUTO_DEV_FREE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read completed CI metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
+          gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" > jobs.json
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, re
+          run = json.load(open("run.json"))
+          pages = json.load(open("jobs.json"))
+          sha = run["head_sha"]
+          assert re.fullmatch(r"[0-9a-f]{40}", sha)
+          print("## CI checkpoint (not release approval)")
+          print("Commit:", sha)
+          print("Conclusion:", run["conclusion"])
+          for page in pages:
+              for job in page["jobs"]:
+                  print("- Job", job["id"], ":", job["conclusion"])
+                  for step in job.get("steps", []):
+                      if step.get("conclusion") == "failure":
+                          print("  - Failed step number:", step["number"])
+          print("Next: independent review if successful; manual AI diagnosis otherwise.")
+          PY
