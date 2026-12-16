@@ -15,6 +15,11 @@ struct Tensor {
         yz-=w*r.y*r.z;
     }
     void addBox(const DataModel::PartProperties& p) {
+        if(p.shape==DataModel::Shape::sphere) {
+            const double moment=DataModel::mass(p)*p.size.x*p.size.x/10;
+            xx+=moment; yy+=moment; zz+=moment;
+            return;
+        }
         auto f=Frame::eulerDegrees(p.orientation);
         auto d=p.size;
         double scale=DataModel::mass(p)/12;

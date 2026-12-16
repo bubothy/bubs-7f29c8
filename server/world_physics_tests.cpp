@@ -195,5 +195,26 @@ int main(){
         auto spin=assembly.inertia.solve(V{0,0,650});
         if(std::abs(spin.z-1)>0.001) return 90;
     }
+    {
+        rcc::DataModel scene(16);
+        auto ws=*scene.getService("Workspace");
+        auto id=*scene.create(rcc::DataModel::Kind::part,"Sphere",ws);
+        using S=rcc::DataModel::Shape;
+        if(scene.setShape(id,S::sphere) || !scene.setProperty(id,"Size",V{2,2,2}) ||
+           !scene.setShape(id,S::sphere) || scene.setProperty(id,"Size",V{2,3,2}) ||
+           !scene.setProperty(ws,"Gravity",0.0)) return 91;
+        const double mass=4188.79020478639;
+        auto p=scene.get(id)->part;
+        if(std::abs(rcc::DataModel::mass(p)-mass)>0.01) return 92;
+        rcc::Tensor tensor;
+        tensor.addBox(p);
+        if(std::abs(tensor.xx-mass*.4)>0.01) return 93;
+        rcc::WorldPhysics simulation(lib,scene);
+        if(!simulation.step() || simulation.raycast(V{.9,.9,-3},V{0,0,6})) return 94;
+        if(!simulation.applyForce(id,V{mass*60,0,0}) || !simulation.step() ||
+           std::abs(scene.get(id)->part.velocity.x-1)>0.05) return 95;
+        if(!scene.setShape(id,S::box) || !simulation.step()) return 96;
+        if(std::abs(rcc::DataModel::mass(scene.get(id)->part)-8000)>0.01) return 97;
+    }
     return 0;
 }

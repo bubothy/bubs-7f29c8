@@ -24,7 +24,9 @@ public:
         double density=1000, friction=.2, restitution=0;
         bool operator==(const PhysicalMaterial&) const = default;
     };
+    enum class Shape { box, sphere };
     struct PartProperties {
+        Shape shape=Shape::box;
         std::optional<PhysicalMaterial> material;
         Vector3 pendingImpulse{}, pendingAngular{};
         Vector3 position{0,0,0}, size{4,1,2}, velocity{0,0,0}, angularVelocity{0,0,0}, orientation{0,0,0};
@@ -244,7 +246,21 @@ public:
         it->second.part.material=m;
         return true;
     }
-    static double mass(const PartProperties& p) { return (p.material?p.material->density:1000)*p.size.x*p.size.y*p.size.z; }
+    // Initial native sphere contract: uniform dimensions only.
+    static bool sphereSize(Vector3 v) {
+        return std::isfinite(v.x) && v.x>=0.1 && v.x<=20000 && v.x==v.y && v.x==v.z;
+    }
+    bool setShape(Id id,Shape shape) {
+        auto it=nodes_.find(id);
+        if(it==nodes_.end() || it->second.kind!=Kind::part) return false;
+        if(shape!=Shape::box && (shape!=Shape::sphere || !sphereSize(it->second.part.size))) return false;
+        it->second.part.shape=shape;
+        return true;
+    }
+    static double mass(const PartProperties& p) {
+        const double volume=p.size.x*p.size.y*p.size.z;
+        return (p.material?p.material->density:1000)*volume*(p.shape==Shape::sphere?0.523598775598298873:1.0);
+    }
     Assembly assembly(Id id) const {
         Assembly result;
         int priority=0;
@@ -356,7 +372,7 @@ public:
             auto v=std::get_if<Vector3>(&value);
             if(!v || !std::isfinite(v->x)||!std::isfinite(v->y)||!std::isfinite(v->z)) return false;
             if(key=="Size") {
-                if(v->x<=0||v->y<=0||v->z<=0) return false;
+                if(v->x<=0||v->y<=0||v->z<=0 || (p.shape==Shape::sphere && !sphereSize(*v))) return false;
                 p.size=*v;
             } else if(key=="AssemblyLinearVelocity" || key=="AssemblyAngularVelocity") {
                 if(std::abs(v->x)>10000||std::abs(v->y)>10000||std::abs(v->z)>10000) return false;
