@@ -1,3 +1,4 @@
+#include <limits>
 #include "engine_clock.h"
 #include "world_physics.h"
 int main(){
@@ -154,6 +155,18 @@ int main(){
         if(!simulation.applyForce(part,V{30000,0,0}) ||
            !simulation.step()) return 79;
         if(std::abs(scene.get(part)->part.velocity.x-0.5)>0.05) return 80;
+        // Reject non-finite material inputs without changing the active default.
+        const double nan=std::numeric_limits<double>::quiet_NaN();
+        const double inf=std::numeric_limits<double>::infinity();
+        if(scene.setPhysicalMaterial(part,M{nan,.2,0}) ||
+           scene.setPhysicalMaterial(part,M{1000,inf,0}) ||
+           scene.setPhysicalMaterial(part,M{1000,.2,nan}) ||
+           scene.get(part)->part.material.has_value()) return 81;
+        // A live density change must preserve the existing linear velocity.
+        const auto before=scene.get(part)->part.velocity;
+        if(!scene.setPhysicalMaterial(part,M{2000,.2,0}) ||
+           !simulation.step()) return 82;
+        if(std::abs(scene.get(part)->part.velocity.x-before.x)>0.05) return 83;
     }
     return 0;
 }
