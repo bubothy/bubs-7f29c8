@@ -22,6 +22,13 @@ struct Tensor {
         }
         auto f=Frame::eulerDegrees(p.orientation);
         auto d=p.size;
+        if(p.shape==DataModel::Shape::cylinder) {
+            const double m=DataModel::mass(p);
+            addMoment(f.x,m*d.x*d.x/16);
+            addMoment(f.y,m*d.y*d.y/12);
+            addMoment(f.z,m*d.z*d.z/16);
+            return;
+        }
         double scale=DataModel::mass(p)/12;
         addMoment(f.x,scale*d.x*d.x);
         addMoment(f.y,scale*d.y*d.y);
