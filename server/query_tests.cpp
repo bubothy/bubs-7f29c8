@@ -160,6 +160,24 @@ int main() {
         p:Destroy()
         return 1
     )")) return 13;
+    if(!check(*job,"physical properties value safety",R"(
+        local p=Instance.new("Part")
+        p.Size=Vector3.new(1,1,1)
+        local m=PhysicalProperties.new(250,.4,.1)
+        p.CustomPhysicalProperties=m
+        assert(p.CurrentPhysicalProperties.Density==250)
+        assert(not pcall(function() m.Density=900 end))
+        assert(not pcall(function() p.CurrentPhysicalProperties=m end))
+        assert(not pcall(function() p.CustomPhysicalProperties={} end))
+        assert(not pcall(PhysicalProperties.new,0/0,.4,.1))
+        assert(not pcall(PhysicalProperties.new,250,math.huge,.1))
+        assert(not pcall(PhysicalProperties.new,250,.4,2))
+        assert(p:GetMass()==250)
+        p.CustomPhysicalProperties=nil
+        assert(p.CurrentPhysicalProperties.Density==1000)
+        p:Destroy()
+        return 1
+    )")) return 14;
     return check(*other,"job isolation",R"(
         assert(not game:GetService("PhysicsService"):IsCollisionGroupRegistered("Ghost"))
         return 1
