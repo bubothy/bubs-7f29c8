@@ -38,6 +38,7 @@ jobs:
         shell: bash
         env:
           SCCACHE_GHA_ENABLED: "true"
+          MSYS2_ARG_CONV_EXCL: "-DCMAKE_CXX_FLAGS="
         run: |
           set -euo pipefail
           mkdir -p ci-diagnostics
