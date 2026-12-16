@@ -137,6 +137,13 @@ int main() {
         for(float x : {-.5f,.5f}) for(float y : {-.5f,.5f}) for(float z : {-.5f,.5f})
             points.push_back(JPH::Vec3(x,y,z));
         if(hulls.convex(JPH::RVec3(0,5,0),{},false)) return 73;
+        JPH::Array<JPH::Vec3> excessive(65,JPH::Vec3::sZero());
+        if(hulls.convex(JPH::RVec3(0,5,0),excessive,false)) return 78;
+        auto invalid=points;
+        invalid[0]=JPH::Vec3(10001,0,0);
+        if(hulls.convex(JPH::RVec3(0,5,0),invalid,false)) return 79;
+        if(hulls.convex(JPH::RVec3(0,5,0),points,false,true,JPH::Quat::sIdentity(),32)) return 80;
+        if(hulls.convex(JPH::RVec3(0,5,0),points,false,true,JPH::Quat::sIdentity(),0,rcc::PhysicsWorld::Material{0,.2f,0})) return 81;
         auto body=hulls.convex(JPH::RVec3(0,5,0),points,false,true,JPH::Quat::sIdentity(),0,rcc::PhysicsWorld::Material{10,.2f,0});
         if(!body) return 74;
         if(!hulls.applyLoads(*body,JPH::Vec3(10,0,0),JPH::Vec3::sZero())) return 75;
