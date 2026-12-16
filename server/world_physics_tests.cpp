@@ -167,6 +167,14 @@ int main(){
         if(!scene.setPhysicalMaterial(part,M{2000,.2,0}) ||
            !simulation.step()) return 82;
         if(std::abs(scene.get(part)->part.velocity.x-before.x)>0.05) return 83;
+        // Resizing must update both reported mass and native acceleration.
+        if(!scene.setProperty(part,"Size",V{2,1,1}) ||
+           !scene.setProperty(part,"AssemblyLinearVelocity",V{}) ||
+           !simulation.step()) return 84;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-4000)>0.01) return 85;
+        if(!simulation.applyForce(part,V{240000,0,0}) ||
+           !simulation.step()) return 86;
+        if(std::abs(scene.get(part)->part.velocity.x-1)>0.05) return 87;
     }
     return 0;
 }
