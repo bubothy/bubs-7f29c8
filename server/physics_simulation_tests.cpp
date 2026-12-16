@@ -152,5 +152,18 @@ int main() {
         auto hit=hulls.raycast(JPH::RVec3(0,10,0),JPH::Vec3(0,-10,0));
         if(!hit || hit->body!=*body || std::abs(hit->fraction-.45f)>.01f) return 77;
     }
+    // Shape-specific raycasts must not report a bounding-box corner as solid.
+    {
+        rcc::PhysicsWorld queries(library);
+        auto ball=queries.sphere(JPH::RVec3(0,0,0),1,true);
+        auto cylinder=queries.cylinder(JPH::RVec3(5,0,0),1,1,true);
+        if(!ball || !cylinder) return 82;
+        if(queries.raycast(JPH::RVec3(.9f,.9f,-3),JPH::Vec3(0,0,6))) return 83;
+        if(queries.raycast(JPH::RVec3(5.9f,3,.9f),JPH::Vec3(0,-6,0))) return 84;
+        auto a=queries.raycast(JPH::RVec3(0,0,-3),JPH::Vec3(0,0,6));
+        auto b=queries.raycast(JPH::RVec3(5,3,0),JPH::Vec3(0,-6,0));
+        if(!a || a->body!=*ball || std::abs(a->fraction-1.0f/3)>.01f) return 85;
+        if(!b || b->body!=*cylinder || std::abs(b->fraction-1.0f/3)>.01f) return 86;
+    }
     return 0;
 }
