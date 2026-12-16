@@ -56,7 +56,7 @@ jobs:
             fi
           done
           if [ "$RUNNER_OS" = "Windows" ]; then
-            args+=("-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_C_COMPILER=cl.exe")
+            args+=("-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_C_COMPILER=cl.exe" "-DCMAKE_CXX_FLAGS=/FS")
           fi
           time cmake -S . -B build -G Ninja -DCMAKE_DISABLE_PRECOMPILE_HEADERS=${{ matrix.pch == 'OFF' && 'ON' || 'OFF' }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" "${args[@]}" 2>&1 | tee ci-diagnostics/configure.txt
       - name: Build Release targets
@@ -73,7 +73,7 @@ jobs:
           time ctest --test-dir build -C Release --parallel 8 --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
       - name: Record first build cache statistics
         shell: bash
-        run: sccache --show-stats
+        run: sccache --show-stats | tee ci-diagnostics/first-cache.txt
       - name: Repeat fresh build with warmed compiler cache
         shell: bash
         env:
@@ -83,11 +83,11 @@ jobs:
           cmake --build build --target clean
           sccache --zero-stats
           time cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/warm-build.txt
-          ctest --test-dir build -C Release --parallel 8 --output-on-failure
+          ctest --test-dir build -C Release --parallel 8 --output-on-failure 2>&1 | tee ci-diagnostics/warm-tests.txt
       - name: Report compiler cache statistics
         if: always()
         shell: bash
-        run: sccache --show-stats
+        run: sccache --show-stats | tee ci-diagnostics/final-cache.txt
       - name: Upload benchmark diagnostics
         if: always()
         uses: actions/upload-artifact@v4
