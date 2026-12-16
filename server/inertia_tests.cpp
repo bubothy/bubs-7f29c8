@@ -22,6 +22,16 @@ int main() {
     auto a=assemblyInertia(graph,entries,2);
     if(a.mass!=3000 || a.anchored || !close(a.center,{0,1,1})) return 2;
     if(!close(a.inertia.apply({1,0,0}),{12750,-6250,-6000})) return 3;
+    // Verify the inverse on each basis direction, including coupled axes.
+    for(V3 axis : {V3{1,0,0},V3{0,1,0},V3{0,0,1}}) {
+        if(!close(a.inertia.solve(a.inertia.apply(axis)),axis)) return 12;
+    }
+    // Empty and rank-deficient tensors must not produce angular increments.
+    Tensor empty;
+    if(!close(empty.solve({1,2,3}),{})) return 13;
+    Tensor singular;
+    singular.addMoment({0,0,1},1);
+    if(!close(singular.solve({1,2,3}),{})) return 14;
     // Unequal masses and a general spin exercise all off-diagonal terms.
     V3 angular{1000,-2500,4300},linear{1,2,3};
     auto spin=a.inertia.solve(angular);
