@@ -159,7 +159,7 @@ public:
     }
     // Subgroups are dense body slots, independent of the named layer matrix.
     void setPairExclusions(const std::vector<std::pair<JPH::BodyID,JPH::BodyID>>& pairs) {
-        if(pairs.empty()) return;
+        // Replace the previous filter even when the new exclusion set is empty.
         JPH::Ref<JPH::GroupFilterTable> table=new JPH::GroupFilterTable(256);
         for(auto [a,b]:pairs) table->DisableCollision(a.GetIndex(),b.GetIndex());
         for(auto id:bodies_)

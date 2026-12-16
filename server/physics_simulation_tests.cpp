@@ -215,5 +215,17 @@ int main() {
         if(world.convex(p,points,false,true,zero)) return 98;
         if(!world.sphere(p,1,false,true,JPH::Quat::sIdentity()) || !world.step()) return 99;
     }
+    // Clearing exclusions must restore collision for existing bodies.
+    {
+        rcc::PhysicsWorld world(library);
+        auto floor=world.box(JPH::RVec3(0,-1,0),JPH::Vec3(5,1,5),true);
+        auto ball=world.sphere(JPH::RVec3(0,5,0),1,false);
+        if(!floor || !ball) return 100;
+        world.setPairExclusions({{*floor,*ball}});
+        world.setPairExclusions({});
+        for(int i=0;i<180;++i) if(!world.step()) return 101;
+        auto p=world.position(*ball);
+        if(!p || std::abs(p->GetY()-1)>.15f) return 102;
+    }
     return 0;
 }
