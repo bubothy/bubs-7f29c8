@@ -14,7 +14,7 @@ struct Tensor {
         xz-=w*r.x*r.z;
         yz-=w*r.y*r.z;
     }
-    void addBox(const DataModel::PartProperties& p) {
+    void addPart(const DataModel::PartProperties& p) {
         if(p.shape==DataModel::Shape::sphere) {
             const double moment=DataModel::mass(p)*p.size.x*p.size.x/10;
             xx+=moment; yy+=moment; zz+=moment;
@@ -74,7 +74,7 @@ struct AssemblyInertia {
         auto r=offset(p.position);
         double m=DataModel::mass(p);
         Tensor local;
-        local.addBox(p);
+        local.addPart(p);
         return {{m*(linear.x+spin.y*r.z-spin.z*r.y),
                  m*(linear.y+spin.z*r.x-spin.x*r.z),
                  m*(linear.z+spin.x*r.y-spin.y*r.x)},local.apply(spin)};
@@ -97,7 +97,7 @@ AssemblyInertia componentInertia(const Entries& entries,const Members& members) 
     a.center={a.center.x/a.mass,a.center.y/a.mass,a.center.z/a.mass};
     for(auto id:members) {
         auto& p=entries.at(id).last;
-        a.inertia.addBox(p);
+        a.inertia.addPart(p);
         a.inertia.addMoment(a.offset(p.position),DataModel::mass(p));
     }
     return a;

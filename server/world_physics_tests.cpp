@@ -207,7 +207,7 @@ int main(){
         auto p=scene.get(id)->part;
         if(std::abs(rcc::DataModel::mass(p)-mass)>0.01) return 92;
         rcc::Tensor tensor;
-        tensor.addBox(p);
+        tensor.addPart(p);
         if(std::abs(tensor.xx-mass*.4)>0.01) return 93;
         rcc::WorldPhysics simulation(lib,scene);
         if(!simulation.step() || simulation.raycast(V{.9,.9,-3},V{0,0,6})) return 94;
@@ -227,7 +227,7 @@ int main(){
         auto p=scene.get(id)->part;
         if(std::abs(rcc::DataModel::mass(p)-mass)>0.01) return 99;
         rcc::Tensor tensor;
-        tensor.addBox(p);
+        tensor.addPart(p);
         if(std::abs(tensor.yy-mass*.5)>0.01 ||
            std::abs(tensor.xx-mass*(.25+16.0/12))>0.01) return 100;
         rcc::WorldPhysics simulation(lib,scene);
@@ -247,7 +247,7 @@ int main(){
         auto p=scene.get(id)->part;
         if(std::abs(rcc::DataModel::mass(p)-mass)>0.01) return 105;
         rcc::Tensor tensor;
-        tensor.addBox(p);
+        tensor.addPart(p);
         if(std::abs(tensor.yy-mass*.46)>0.01 ||
            std::abs(tensor.xx-mass*(.6*(.25+1.0/3)+.4*2.15))>0.01) return 106;
         rcc::WorldPhysics simulation(lib,scene);

@@ -158,12 +158,18 @@ public:
         return createBody(shape,position,anchored,collide,rotation,group,material);
     }
     // Subgroups are dense body slots, independent of the named layer matrix.
-    void setPairExclusions(const std::vector<std::pair<JPH::BodyID,JPH::BodyID>>& pairs) {
+    bool setPairExclusions(const std::vector<std::pair<JPH::BodyID,JPH::BodyID>>& pairs) {
+        // Validate full body identities before indexing the native filter table.
+        for(auto [a,b]:pairs) {
+            if(a==b || std::find(bodies_.begin(),bodies_.end(),a)==bodies_.end() ||
+               std::find(bodies_.begin(),bodies_.end(),b)==bodies_.end()) return false;
+        }
         // Replace the previous filter even when the new exclusion set is empty.
         JPH::Ref<JPH::GroupFilterTable> table=new JPH::GroupFilterTable(256);
         for(auto [a,b]:pairs) table->DisableCollision(a.GetIndex(),b.GetIndex());
         for(auto id:bodies_)
             system_.GetBodyInterface().SetCollisionGroup(id,JPH::CollisionGroup(table,0,id.GetIndex()));
+        return true;
     }
     bool collisionAllowed(unsigned a,unsigned b) const { return a<32 && b<32 && pair_.allowed[a][b]; }
     bool configureCollision(unsigned a,unsigned b,bool enabled) {

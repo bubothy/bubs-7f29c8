@@ -46,8 +46,7 @@ class WorldPhysics {
                 if(a<b && (parent[a]==parent[b] || graph_.excluded.contains({a,b})))
                     pairs.emplace_back(x.body,y.body);
         }
-        physics_.setPairExclusions(pairs);
-        return true;
+        return physics_.setPairExclusions(pairs);
     }
 public:
     WorldPhysics(PhysicsLibrary& lib,DataModel& model):model_(model),physics_(lib){}

@@ -221,7 +221,9 @@ int main() {
         auto floor=world.box(JPH::RVec3(0,-1,0),JPH::Vec3(5,1,5),true);
         auto ball=world.sphere(JPH::RVec3(0,5,0),1,false);
         if(!floor || !ball) return 100;
-        world.setPairExclusions({{*floor,*ball}});
+        if(!world.setPairExclusions({{*floor,*ball}})) return 106;
+        if(world.setPairExclusions({{*floor,*floor}}) ||
+           world.setPairExclusions({{*floor,JPH::BodyID{}}})) return 107;
         // Prove the exclusion actually takes effect before testing its removal.
         for(int i=0;i<30;++i) if(!world.step()) return 103;
         auto excluded=world.position(*ball);
@@ -229,11 +231,20 @@ int main() {
         // Use a fresh pair to verify restoration without relying on teleportation.
         auto second=world.sphere(JPH::RVec3(2,5,0),1,false);
         if(!second) return 105;
-        world.setPairExclusions({{*floor,*second}});
-        world.setPairExclusions({});
+        if(!world.setPairExclusions({{*floor,*second}}) || !world.setPairExclusions({})) return 108;
         for(int i=0;i<180;++i) if(!world.step()) return 101;
         auto p=world.position(*second);
         if(!p || std::abs(p->GetY()-1)>.15f) return 102;
+    }
+    // Removed body IDs must not mutate the collision filter or replacement bodies.
+    {
+        rcc::PhysicsWorld world(library);
+        auto a=world.sphere(JPH::RVec3(0,5,0),1,false);
+        auto b=world.sphere(JPH::RVec3(5,5,0),1,false);
+        if(!a || !b || !world.remove(*a)) return 109;
+        auto replacement=world.sphere(JPH::RVec3(0,5,0),1,false);
+        if(!replacement || world.setPairExclusions({{*a,*b}})) return 110;
+        if(!world.setPairExclusions({{*replacement,*b}}) || !world.setPairExclusions({}) || !world.step()) return 111;
     }
     return 0;
 }
