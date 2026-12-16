@@ -12,7 +12,7 @@ int main() {
     rod.orientation={0,0,45};
     rod.position={-1,0,0};
     Tensor box;
-    box.addBox(rod);
+    box.addPart(rod);
     if(!close(box.apply({1,0,0}),{1750./3,-250,0})) return 1;
     auto& cube=entries[2].last;
     cube.size={1,1,1};
