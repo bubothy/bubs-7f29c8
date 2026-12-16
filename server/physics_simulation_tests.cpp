@@ -97,5 +97,22 @@ int main() {
         auto pos=spheres.position(*ball);
         if(!pos || std::abs(pos->GetY()-1)>0.15) return 59;
     }
+    // Native cylinder: dimension validation, density response and upright contact.
+    {
+        rcc::PhysicsWorld cylinders(library);
+        using M=rcc::PhysicsWorld::Material;
+        if(cylinders.cylinder(JPH::RVec3(0,5,0),0,1,false) ||
+           cylinders.cylinder(JPH::RVec3(0,5,0),1,0,false)) return 60;
+        auto ground=cylinders.box(JPH::RVec3(0,-1,0),JPH::Vec3(20,1,20),true);
+        auto body=cylinders.cylinder(JPH::RVec3(0,5,0),1,1,false,true,JPH::Quat::sIdentity(),0,M{10,.2f,0});
+        if(!ground || !body) return 61;
+        if(!cylinders.applyLoads(*body,JPH::Vec3(62.831853f,0,0),JPH::Vec3::sZero())) return 62;
+        auto v=cylinders.velocity(*body);
+        if(!v || std::abs(v->GetX()-1)>0.02f) return 63;
+        if(!cylinders.velocity(*body,JPH::Vec3::sZero())) return 64;
+        for(int i=0;i<300;++i) if(!cylinders.step()) return 65;
+        auto pos=cylinders.position(*body);
+        if(!pos || std::abs(pos->GetY()-1)>0.15) return 66;
+    }
     return 0;
 }
