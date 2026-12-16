@@ -92,6 +92,10 @@ private:
     }
     template<class ShapeSettings>
     std::optional<JPH::BodyID> createBody(ShapeSettings& shape,JPH::RVec3 position,bool anchored,bool collide,JPH::Quat rotation,unsigned group,const std::optional<Material>& material) {
+        // Jolt expects a finite unit quaternion at the body creation boundary.
+        const float norm=rotation.GetX()*rotation.GetX()+rotation.GetY()*rotation.GetY()+
+            rotation.GetZ()*rotation.GetZ()+rotation.GetW()*rotation.GetW();
+        if(!std::isfinite(norm) || std::abs(norm-1.0f)>0.001f) return {};
         if(material) shape.mDensity=material->density;
         auto result=shape.Create();
         if(result.HasError()) return {};

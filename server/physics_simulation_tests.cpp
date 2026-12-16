@@ -199,5 +199,21 @@ int main() {
            std::abs(w->GetY()-1)>.001f) return 95;
         if(!world.step()) return 96;
     }
+    // All shape factories share the rotation validation boundary.
+    {
+        rcc::PhysicsWorld world(library);
+        const JPH::Quat zero(0,0,0,0);
+        const JPH::Quat invalid(0,0,0,std::numeric_limits<float>::quiet_NaN());
+        const JPH::RVec3 p(0,5,0);
+        if(world.box(p,JPH::Vec3(1,1,1),false,true,zero) ||
+           world.sphere(p,1,false,true,invalid) ||
+           world.cylinder(p,1,1,false,true,zero) ||
+           world.capsule(p,1,1,false,true,invalid)) return 97;
+        JPH::Array<JPH::Vec3> points;
+        for(float x : {-.5f,.5f}) for(float y : {-.5f,.5f}) for(float z : {-.5f,.5f})
+            points.push_back(JPH::Vec3(x,y,z));
+        if(world.convex(p,points,false,true,zero)) return 98;
+        if(!world.sphere(p,1,false,true,JPH::Quat::sIdentity()) || !world.step()) return 99;
+    }
     return 0;
 }
