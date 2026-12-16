@@ -12,6 +12,7 @@
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
@@ -156,6 +157,29 @@ public:
             !std::isfinite(material->friction) || material->friction<0 || material->friction>2 ||
             !std::isfinite(material->restitution) || material->restitution<0 || material->restitution>1)) return {};
         JPH::CapsuleShapeSettings shape(halfHeight,radius);
+        if(material) shape.mDensity=material->density;
+        auto result=shape.Create();
+        if(result.HasError()) return {};
+        JPH::BodyCreationSettings settings(result.Get(),position,rotation,anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,static_cast<JPH::ObjectLayer>(group*3+(anchored?0:1)));
+        // Sensors participate in pair filtering but never resolve contacts.
+        settings.mIsSensor=!collide;
+        if(material) { settings.mFriction=material->friction; settings.mRestitution=material->restitution; }
+        auto id=system_.GetBodyInterface().CreateAndAddBody(settings,anchored?JPH::EActivation::DontActivate:JPH::EActivation::Activate);
+        if(id.IsInvalid()) return {};
+        bodies_.push_back(id);
+        return id;
+    }
+    std::optional<JPH::BodyID> convex(JPH::RVec3 position,const JPH::Array<JPH::Vec3>& points,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0, std::optional<Material> material={}) {
+        if(group>=32 || bodies_.size()>=256) return {};
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(position[i]) || std::abs(position[i])>100000) return {};
+        if(points.size()<4 || points.size()>64) return {};
+        for(const auto& point:points) for(int i=0;i<3;++i)
+            if(!std::isfinite(point[i]) || std::abs(point[i])>10000) return {};
+        if(material && (!std::isfinite(material->density) || material->density<0.01f || material->density>100000.0f ||
+            !std::isfinite(material->friction) || material->friction<0 || material->friction>2 ||
+            !std::isfinite(material->restitution) || material->restitution<0 || material->restitution>1)) return {};
+        JPH::ConvexHullShapeSettings shape(points,0.0f);
         if(material) shape.mDensity=material->density;
         auto result=shape.Create();
         if(result.HasError()) return {};

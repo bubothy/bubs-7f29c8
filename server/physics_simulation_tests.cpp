@@ -130,5 +130,20 @@ int main() {
         auto hit=capsules.raycast(JPH::RVec3(0,10,0),JPH::Vec3(0,-10,0));
         if(!hit || hit->body!=*body || std::abs(hit->fraction-.3f)>.01f) return 72;
     }
+    // Convex hull of a unit cube, with explicit material density.
+    {
+        rcc::PhysicsWorld hulls(library);
+        JPH::Array<JPH::Vec3> points;
+        for(float x : {-.5f,.5f}) for(float y : {-.5f,.5f}) for(float z : {-.5f,.5f})
+            points.push_back(JPH::Vec3(x,y,z));
+        if(hulls.convex(JPH::RVec3(0,5,0),{},false)) return 73;
+        auto body=hulls.convex(JPH::RVec3(0,5,0),points,false,true,JPH::Quat::sIdentity(),0,rcc::PhysicsWorld::Material{10,.2f,0});
+        if(!body) return 74;
+        if(!hulls.applyLoads(*body,JPH::Vec3(10,0,0),JPH::Vec3::sZero())) return 75;
+        auto v=hulls.velocity(*body);
+        if(!v || std::abs(v->GetX()-1)>.02f) return 76;
+        auto hit=hulls.raycast(JPH::RVec3(0,10,0),JPH::Vec3(0,-10,0));
+        if(!hit || hit->body!=*body || std::abs(hit->fraction-.45f)>.01f) return 77;
+    }
     return 0;
 }
