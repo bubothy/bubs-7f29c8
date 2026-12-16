@@ -114,5 +114,21 @@ int main() {
         auto pos=cylinders.position(*body);
         if(!pos || std::abs(pos->GetY()-1)>0.15) return 66;
     }
+    // Native capsule: cylindrical half-height excludes hemispherical ends.
+    {
+        rcc::PhysicsWorld capsules(library);
+        using M=rcc::PhysicsWorld::Material;
+        if(capsules.capsule(JPH::RVec3(0,5,0),0,1,false) ||
+           capsules.capsule(JPH::RVec3(0,5,0),1,0,false)) return 67;
+        auto ground=capsules.box(JPH::RVec3(0,-1,0),JPH::Vec3(20,1,20),true);
+        auto body=capsules.capsule(JPH::RVec3(0,5,0),1,1,false,true,JPH::Quat::sIdentity(),0,M{10,.2f,0});
+        if(!ground || !body) return 68;
+        if(!capsules.applyLoads(*body,JPH::Vec3(104.719755f,0,0),JPH::Vec3::sZero())) return 69;
+        auto v=capsules.velocity(*body);
+        if(!v || std::abs(v->GetX()-1)>0.02f) return 70;
+        if(!capsules.velocity(*body,JPH::Vec3::sZero())) return 71;
+        auto hit=capsules.raycast(JPH::RVec3(0,10,0),JPH::Vec3(0,-10,0));
+        if(!hit || hit->body!=*body || std::abs(hit->fraction-.3f)>.01f) return 72;
+    }
     return 0;
 }
