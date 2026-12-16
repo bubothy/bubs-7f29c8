@@ -139,6 +139,12 @@ int main(){
         if(!scene.setPhysicalMaterial(part,M{500,.2,0}) ||
            !simulation.step()) return 71;
         if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-500)>0.01) return 72;
+        // Equal impulses must produce inverse-density velocity changes.
+        if(!scene.setProperty(part,"AssemblyLinearVelocity",V{}) ||
+           !simulation.step()) return 75;
+        if(!simulation.applyForce(part,V{30000,0,0}) ||
+           !simulation.step()) return 76;
+        if(std::abs(scene.get(part)->part.velocity.x-1)>0.05) return 77;
         if(!scene.setPhysicalMaterial(part,std::nullopt) ||
            !simulation.step()) return 73;
         if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-1000)>0.01) return 74;
