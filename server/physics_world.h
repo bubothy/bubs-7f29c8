@@ -225,6 +225,7 @@ public:
         return true;
     }
     bool velocity(JPH::BodyID id,JPH::Vec3 v) {
+        for(int i=0;i<3;++i) if(!std::isfinite(v[i])) return false;
         for(auto own:bodies_) if(own==id) {
             auto& bi=system_.GetBodyInterface();
             if(bi.GetMotionType(id)!=JPH::EMotionType::Dynamic) return false;
@@ -237,6 +238,7 @@ public:
         return {};
     }
     bool angularVelocity(JPH::BodyID id,JPH::Vec3 v) {
+        for(int i=0;i<3;++i) if(!std::isfinite(v[i])) return false;
         for(auto own:bodies_) if(own==id) {
             auto& bi=system_.GetBodyInterface();
             if(bi.GetMotionType(id)!=JPH::EMotionType::Dynamic) return false;

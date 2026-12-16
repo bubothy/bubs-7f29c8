@@ -1,3 +1,4 @@
+#include <limits>
 #include "physics_world.h"
 #include <algorithm>
 int main() {
@@ -180,6 +181,23 @@ int main() {
         auto b=queries.raycast(JPH::RVec3(5.5f,.5f,-3),JPH::Vec3(0,0,6));
         if(!a || a->body!=*capsule || std::abs(a->fraction-1.0f/6)>.01f) return 90;
         if(!b || b->body!=*hull || std::abs(b->fraction-.5f)>.01f) return 91;
+    }
+    // Invalid native velocity writes must not poison simulation state.
+    {
+        rcc::PhysicsWorld world(library);
+        auto body=world.sphere(JPH::RVec3(0,5,0),1,false);
+        if(!body) return 92;
+        const float nan=std::numeric_limits<float>::quiet_NaN();
+        const float inf=std::numeric_limits<float>::infinity();
+        if(!world.velocity(*body,JPH::Vec3(1,2,3)) ||
+           !world.angularVelocity(*body,JPH::Vec3(0,1,0))) return 93;
+        if(world.velocity(*body,JPH::Vec3(nan,0,0)) ||
+           world.angularVelocity(*body,JPH::Vec3(0,inf,0))) return 94;
+        auto v=world.velocity(*body);
+        auto w=world.angularVelocity(*body);
+        if(!v || !w || std::abs(v->GetX()-1)>.001f ||
+           std::abs(w->GetY()-1)>.001f) return 95;
+        if(!world.step()) return 96;
     }
     return 0;
 }
