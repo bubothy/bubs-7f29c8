@@ -176,5 +176,24 @@ int main(){
            !simulation.step()) return 86;
         if(std::abs(scene.get(part)->part.velocity.x-1)>0.05) return 87;
     }
+    // Density-weighted assembly center and parallel-axis inertia.
+    {
+        struct Member { rcc::DataModel::PartProperties last; };
+        std::map<int,Member> members;
+        auto& a=members[1].last;
+        auto& b=members[2].last;
+        a.size=b.size=V{1,1,1};
+        a.position=V{0,0,0};
+        b.position=V{3,0,0};
+        a.material=rcc::DataModel::PhysicalMaterial{100,.2,0};
+        b.material=rcc::DataModel::PhysicalMaterial{200,.2,0};
+        auto assembly=rcc::componentInertia(members,std::vector<int>{1,2});
+        if(std::abs(assembly.mass-300)>0.01 || std::abs(assembly.center.x-2)>0.01) return 88;
+        if(std::abs(assembly.inertia.xx-50)>0.01 ||
+           std::abs(assembly.inertia.yy-650)>0.01 ||
+           std::abs(assembly.inertia.zz-650)>0.01) return 89;
+        auto spin=assembly.inertia.solve(V{0,0,650});
+        if(std::abs(spin.z-1)>0.001) return 90;
+    }
     return 0;
 }
