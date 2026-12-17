@@ -250,6 +250,13 @@ int instanceIndex(lua_State* L) {
     const char* key=luaL_checklstring(L,2,&len);
     liveHandle(L,1);
     const std::string_view method(key,len);
+    if(method=="CustomPhysicalProperties" || method=="CurrentPhysicalProperties") {
+        auto n=h->world->get(h->id);
+        if(n->kind!=DataModel::Kind::part) luaL_error(L,"expected Part");
+        if(method=="CustomPhysicalProperties" && !n->part.material) lua_pushnil(L);
+        else pushValue(L,n->part.material.value_or(DataModel::PhysicalMaterial{}),materialType);
+        return 1;
+    }
     if(physicsMethod(L,h,method)) return 1;
     if((method=="Touched" || method=="TouchEnded" || method=="GetTouchingParts" || method=="WakeUp") &&
        matchesReceiver(h,"Part")) {
@@ -350,6 +357,13 @@ int instanceNewIndex(lua_State* L) {
     if(lua_type(L,2)!=LUA_TSTRING) luaL_error(L,"property key must be a string");
     const char* key=luaL_checklstring(L,2,&len);
     std::string_view name(key,len);
+    if(name=="CustomPhysicalProperties") {
+        liveHandle(L,1);
+        std::optional<DataModel::PhysicalMaterial> m;
+        if(!lua_isnil(L,3)) m=value<DataModel::PhysicalMaterial>(L,3,materialType);
+        if(!h->world->setPhysicalMaterial(h->id,m)) luaL_error(L,"invalid physical properties");
+        return 0;
+    }
     if(name=="Attachment0" || name=="Attachment1") {
         liveHandle(L,1);
         auto target=lua_isnil(L,3)?nullptr:liveHandle(L,3);

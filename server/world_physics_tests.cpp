@@ -1,3 +1,4 @@
+#include <limits>
 #include "engine_clock.h"
 #include "world_physics.h"
 int main(){
@@ -120,6 +121,140 @@ int main(){
         for(int i=0;i<6;++i) if(!simulation.step()) return 62;
         if(scene.get(b)->part.position.y>4.5) return 63;
         if(!simulation.weld(a,b) || !simulation.step() || !scene.destroy(a) || !simulation.step()) return 64;
+    }
+    {
+        rcc::DataModel scene(16);
+        auto ws=*scene.getService("Workspace");
+        auto part=*scene.create(rcc::DataModel::Kind::part,"Material",ws);
+        if(!scene.setProperty(ws,"Gravity",0.0) ||
+           !scene.setProperty(part,"Size",V{1,1,1})) return 65;
+        using M=rcc::DataModel::PhysicalMaterial;
+        if(!scene.setPhysicalMaterial(part,M{2000,.4,.1})) return 66;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-2000)>0.01) return 67;
+        if(scene.setPhysicalMaterial(part,M{-1,.4,.1}) ||
+           scene.setPhysicalMaterial(part,M{2000,3,.1}) ||
+           scene.setPhysicalMaterial(part,M{2000,.4,2})) return 68;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-2000)>0.01) return 69;
+        rcc::WorldPhysics simulation(lib,scene);
+        if(!simulation.step()) return 70;
+        if(!scene.setPhysicalMaterial(part,M{500,.2,0}) ||
+           !simulation.step()) return 71;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-500)>0.01) return 72;
+        // A fixed force over one step must produce inverse-density velocity changes.
+        if(!scene.setProperty(part,"AssemblyLinearVelocity",V{}) ||
+           !simulation.step()) return 75;
+        if(!simulation.applyForce(part,V{30000,0,0}) ||
+           !simulation.step()) return 76;
+        if(std::abs(scene.get(part)->part.velocity.x-1)>0.05) return 77;
+        if(!scene.setPhysicalMaterial(part,std::nullopt) ||
+           !simulation.step()) return 73;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-1000)>0.01) return 74;
+        // Reset must restore native mass as well as the DataModel value.
+        if(!scene.setProperty(part,"AssemblyLinearVelocity",V{}) ||
+           !simulation.step()) return 78;
+        if(!simulation.applyForce(part,V{30000,0,0}) ||
+           !simulation.step()) return 79;
+        if(std::abs(scene.get(part)->part.velocity.x-0.5)>0.05) return 80;
+        // Reject non-finite material inputs without changing the active default.
+        const double nan=std::numeric_limits<double>::quiet_NaN();
+        const double inf=std::numeric_limits<double>::infinity();
+        if(scene.setPhysicalMaterial(part,M{nan,.2,0}) ||
+           scene.setPhysicalMaterial(part,M{1000,inf,0}) ||
+           scene.setPhysicalMaterial(part,M{1000,.2,nan}) ||
+           scene.get(part)->part.material.has_value()) return 81;
+        // A live density change must preserve the existing linear velocity.
+        const auto before=scene.get(part)->part.velocity;
+        if(!scene.setPhysicalMaterial(part,M{2000,.2,0}) ||
+           !simulation.step()) return 82;
+        if(std::abs(scene.get(part)->part.velocity.x-before.x)>0.05) return 83;
+        // Resizing must update both reported mass and native acceleration.
+        if(!scene.setProperty(part,"Size",V{2,1,1}) ||
+           !scene.setProperty(part,"AssemblyLinearVelocity",V{}) ||
+           !simulation.step()) return 84;
+        if(std::abs(rcc::DataModel::mass(scene.get(part)->part)-4000)>0.01) return 85;
+        if(!simulation.applyForce(part,V{240000,0,0}) ||
+           !simulation.step()) return 86;
+        if(std::abs(scene.get(part)->part.velocity.x-1)>0.05) return 87;
+    }
+    // Density-weighted assembly center and parallel-axis inertia.
+    {
+        struct Member { rcc::DataModel::PartProperties last; };
+        std::map<int,Member> members;
+        auto& a=members[1].last;
+        auto& b=members[2].last;
+        a.size=b.size=V{1,1,1};
+        a.position=V{0,0,0};
+        b.position=V{3,0,0};
+        a.material=rcc::DataModel::PhysicalMaterial{100,.2,0};
+        b.material=rcc::DataModel::PhysicalMaterial{200,.2,0};
+        auto assembly=rcc::componentInertia(members,std::vector<int>{1,2});
+        if(std::abs(assembly.mass-300)>0.01 || std::abs(assembly.center.x-2)>0.01) return 88;
+        if(std::abs(assembly.inertia.xx-50)>0.01 ||
+           std::abs(assembly.inertia.yy-650)>0.01 ||
+           std::abs(assembly.inertia.zz-650)>0.01) return 89;
+        auto spin=assembly.inertia.solve(V{0,0,650});
+        if(std::abs(spin.z-1)>0.001) return 90;
+    }
+    {
+        rcc::DataModel scene(16);
+        auto ws=*scene.getService("Workspace");
+        auto id=*scene.create(rcc::DataModel::Kind::part,"Sphere",ws);
+        using S=rcc::DataModel::Shape;
+        if(scene.setShape(id,S::sphere) || !scene.setProperty(id,"Size",V{2,2,2}) ||
+           !scene.setShape(id,S::sphere) || scene.setProperty(id,"Size",V{2,3,2}) ||
+           !scene.setProperty(ws,"Gravity",0.0)) return 91;
+        const double mass=4188.79020478639;
+        auto p=scene.get(id)->part;
+        if(std::abs(rcc::DataModel::mass(p)-mass)>0.01) return 92;
+        rcc::Tensor tensor;
+        tensor.addPart(p);
+        if(std::abs(tensor.xx-mass*.4)>0.01) return 93;
+        rcc::WorldPhysics simulation(lib,scene);
+        if(!simulation.step() || simulation.raycast(V{.9,.9,-3},V{0,0,6})) return 94;
+        if(!simulation.applyForce(id,V{mass*60,0,0}) || !simulation.step() ||
+           std::abs(scene.get(id)->part.velocity.x-1)>0.05) return 95;
+        if(!scene.setShape(id,S::box) || !simulation.step()) return 96;
+        if(std::abs(rcc::DataModel::mass(scene.get(id)->part)-8000)>0.01) return 97;
+    }
+    {
+        rcc::DataModel scene(16);
+        auto ws=*scene.getService("Workspace");
+        auto id=*scene.create(rcc::DataModel::Kind::part,"Cylinder",ws);
+        using S=rcc::DataModel::Shape;
+        if(!scene.setProperty(id,"Size",V{2,4,2}) || !scene.setShape(id,S::cylinder) ||
+           scene.setProperty(id,"Size",V{2,4,3}) || !scene.setProperty(ws,"Gravity",0.0)) return 98;
+        const double mass=12566.3706143592;
+        auto p=scene.get(id)->part;
+        if(std::abs(rcc::DataModel::mass(p)-mass)>0.01) return 99;
+        rcc::Tensor tensor;
+        tensor.addPart(p);
+        if(std::abs(tensor.yy-mass*.5)>0.01 ||
+           std::abs(tensor.xx-mass*(.25+16.0/12))>0.01) return 100;
+        rcc::WorldPhysics simulation(lib,scene);
+        if(!simulation.step() || simulation.raycast(V{.9,3,.9},V{0,-6,0})) return 101;
+        if(!simulation.raycast(V{0,3,0},V{0,-6,0})) return 102;
+        if(!simulation.applyForce(id,V{mass*60,0,0}) || !simulation.step() ||
+           std::abs(scene.get(id)->part.velocity.x-1)>0.05) return 103;
+    }
+    {
+        rcc::DataModel scene(16);
+        auto ws=*scene.getService("Workspace");
+        auto id=*scene.create(rcc::DataModel::Kind::part,"Capsule",ws);
+        using S=rcc::DataModel::Shape;
+        if(!scene.setProperty(id,"Size",V{2,4,2}) || !scene.setShape(id,S::capsule) ||
+           scene.setProperty(id,"Size",V{2,2,2}) || !scene.setProperty(ws,"Gravity",0.0)) return 104;
+        const double mass=10471.975511966;
+        auto p=scene.get(id)->part;
+        if(std::abs(rcc::DataModel::mass(p)-mass)>0.01) return 105;
+        rcc::Tensor tensor;
+        tensor.addPart(p);
+        if(std::abs(tensor.yy-mass*.46)>0.01 ||
+           std::abs(tensor.xx-mass*(.6*(.25+1.0/3)+.4*2.15))>0.01) return 106;
+        rcc::WorldPhysics simulation(lib,scene);
+        if(!simulation.step() || simulation.raycast(V{.9,1.9,-3},V{0,0,6})) return 107;
+        if(!simulation.raycast(V{0,3,0},V{0,-6,0})) return 108;
+        if(!simulation.applyForce(id,V{mass*60,0,0}) || !simulation.step() ||
+           std::abs(scene.get(id)->part.velocity.x-1)>0.05) return 109;
     }
     return 0;
 }

@@ -9,6 +9,10 @@
 #include <Jolt/Physics/Collision/GroupFilterTable.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
@@ -79,28 +83,93 @@ public:
         auto& bi=system_.GetBodyInterface();
         for(auto id:bodies_) { releaseWelds(id); bi.RemoveBody(id); bi.DestroyBody(id); }
     }
-    std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0) {
-        if(group>=32 || bodies_.size()>=256) return {};
-        for(int i=0;i<3;++i)
-            if(!std::isfinite(position[i]) || std::abs(position[i])>100000 || !std::isfinite(half[i]) || half[i]<0.05f || half[i]>10000) return {};
-        JPH::BoxShapeSettings shape(half,0.02f);
+    struct Material { float density=1000.0f; float friction=0.2f; float restitution=0.0f; };
+private:
+    static bool validMaterial(const std::optional<Material>& material) {
+        return !material || (std::isfinite(material->density) && material->density>=0.01f && material->density<=100000.0f &&
+            std::isfinite(material->friction) && material->friction>=0 && material->friction<=2 &&
+            std::isfinite(material->restitution) && material->restitution>=0 && material->restitution<=1);
+    }
+    template<class ShapeSettings>
+    std::optional<JPH::BodyID> createBody(ShapeSettings& shape,JPH::RVec3 position,bool anchored,bool collide,JPH::Quat rotation,unsigned group,const std::optional<Material>& material) {
+        // Jolt expects a finite unit quaternion at the body creation boundary.
+        const float norm=rotation.GetX()*rotation.GetX()+rotation.GetY()*rotation.GetY()+
+            rotation.GetZ()*rotation.GetZ()+rotation.GetW()*rotation.GetW();
+        if(!std::isfinite(norm) || std::abs(norm-1.0f)>0.001f) return {};
+        if(material) shape.mDensity=material->density;
         auto result=shape.Create();
         if(result.HasError()) return {};
         JPH::BodyCreationSettings settings(result.Get(),position,rotation,anchored?JPH::EMotionType::Static:JPH::EMotionType::Dynamic,static_cast<JPH::ObjectLayer>(group*3+(anchored?0:1)));
         // Sensors participate in pair filtering but never resolve contacts.
         settings.mIsSensor=!collide;
+        if(material) { settings.mFriction=material->friction; settings.mRestitution=material->restitution; }
         auto id=system_.GetBodyInterface().CreateAndAddBody(settings,anchored?JPH::EActivation::DontActivate:JPH::EActivation::Activate);
         if(id.IsInvalid()) return {};
         bodies_.push_back(id);
         return id;
     }
+public:
+    std::optional<JPH::BodyID> box(JPH::RVec3 position,JPH::Vec3 half,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0, std::optional<Material> material={}) {
+        if(group>=32 || bodies_.size()>=256) return {};
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(position[i]) || std::abs(position[i])>100000 || !std::isfinite(half[i]) || half[i]<0.05f || half[i]>10000) return {};
+        if(!validMaterial(material)) return {};
+        JPH::BoxShapeSettings shape(half,0.02f);
+        return createBody(shape,position,anchored,collide,rotation,group,material);
+    }
+    std::optional<JPH::BodyID> sphere(JPH::RVec3 position,float radius,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0, std::optional<Material> material={}) {
+        if(group>=32 || bodies_.size()>=256) return {};
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(position[i]) || std::abs(position[i])>100000) return {};
+        if(!std::isfinite(radius) || radius<0.05f || radius>10000) return {};
+        if(!validMaterial(material)) return {};
+        JPH::SphereShapeSettings shape(radius);
+        return createBody(shape,position,anchored,collide,rotation,group,material);
+    }
+    std::optional<JPH::BodyID> cylinder(JPH::RVec3 position,float halfHeight,float radius,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0, std::optional<Material> material={}) {
+        if(group>=32 || bodies_.size()>=256) return {};
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(position[i]) || std::abs(position[i])>100000) return {};
+        if(!std::isfinite(halfHeight) || halfHeight<0.05f || halfHeight>10000) return {};
+        if(!std::isfinite(radius) || radius<0.05f || radius>10000) return {};
+        if(!validMaterial(material)) return {};
+        JPH::CylinderShapeSettings shape(halfHeight,radius,0.02f);
+        return createBody(shape,position,anchored,collide,rotation,group,material);
+    }
+    std::optional<JPH::BodyID> capsule(JPH::RVec3 position,float halfHeight,float radius,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0, std::optional<Material> material={}) {
+        if(group>=32 || bodies_.size()>=256) return {};
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(position[i]) || std::abs(position[i])>100000) return {};
+        if(!std::isfinite(halfHeight) || halfHeight<0.05f || halfHeight>10000) return {};
+        if(!std::isfinite(radius) || radius<0.05f || radius>10000) return {};
+        if(!validMaterial(material)) return {};
+        JPH::CapsuleShapeSettings shape(halfHeight,radius);
+        return createBody(shape,position,anchored,collide,rotation,group,material);
+    }
+    std::optional<JPH::BodyID> convex(JPH::RVec3 position,const JPH::Array<JPH::Vec3>& points,bool anchored,bool collide=true,JPH::Quat rotation=JPH::Quat::sIdentity(),unsigned group=0, std::optional<Material> material={}) {
+        if(group>=32 || bodies_.size()>=256) return {};
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(position[i]) || std::abs(position[i])>100000) return {};
+        if(points.size()<4 || points.size()>64) return {};
+        for(const auto& point:points) for(int i=0;i<3;++i)
+            if(!std::isfinite(point[i]) || std::abs(point[i])>10000) return {};
+        if(!validMaterial(material)) return {};
+        JPH::ConvexHullShapeSettings shape(points,0.0f);
+        return createBody(shape,position,anchored,collide,rotation,group,material);
+    }
     // Subgroups are dense body slots, independent of the named layer matrix.
-    void setPairExclusions(const std::vector<std::pair<JPH::BodyID,JPH::BodyID>>& pairs) {
-        if(pairs.empty()) return;
+    bool setPairExclusions(const std::vector<std::pair<JPH::BodyID,JPH::BodyID>>& pairs) {
+        // Validate full body identities before indexing the native filter table.
+        for(auto [a,b]:pairs) {
+            if(a==b || std::find(bodies_.begin(),bodies_.end(),a)==bodies_.end() ||
+               std::find(bodies_.begin(),bodies_.end(),b)==bodies_.end()) return false;
+        }
+        // Replace the previous filter even when the new exclusion set is empty.
         JPH::Ref<JPH::GroupFilterTable> table=new JPH::GroupFilterTable(256);
         for(auto [a,b]:pairs) table->DisableCollision(a.GetIndex(),b.GetIndex());
         for(auto id:bodies_)
             system_.GetBodyInterface().SetCollisionGroup(id,JPH::CollisionGroup(table,0,id.GetIndex()));
+        return true;
     }
     bool collisionAllowed(unsigned a,unsigned b) const { return a<32 && b<32 && pair_.allowed[a][b]; }
     bool configureCollision(unsigned a,unsigned b,bool enabled) {
@@ -166,6 +235,7 @@ public:
         return true;
     }
     bool velocity(JPH::BodyID id,JPH::Vec3 v) {
+        for(int i=0;i<3;++i) if(!std::isfinite(v[i])) return false;
         for(auto own:bodies_) if(own==id) {
             auto& bi=system_.GetBodyInterface();
             if(bi.GetMotionType(id)!=JPH::EMotionType::Dynamic) return false;
@@ -178,6 +248,7 @@ public:
         return {};
     }
     bool angularVelocity(JPH::BodyID id,JPH::Vec3 v) {
+        for(int i=0;i<3;++i) if(!std::isfinite(v[i])) return false;
         for(auto own:bodies_) if(own==id) {
             auto& bi=system_.GetBodyInterface();
             if(bi.GetMotionType(id)!=JPH::EMotionType::Dynamic) return false;

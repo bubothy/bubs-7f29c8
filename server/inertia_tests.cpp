@@ -12,7 +12,7 @@ int main() {
     rod.orientation={0,0,45};
     rod.position={-1,0,0};
     Tensor box;
-    box.addBox(rod);
+    box.addPart(rod);
     if(!close(box.apply({1,0,0}),{1750./3,-250,0})) return 1;
     auto& cube=entries[2].last;
     cube.size={1,1,1};
@@ -37,6 +37,35 @@ int main() {
     if(!close(sum,{3000,6000,9000}) || !close(moment,angular)) return 4;
     cube.anchored=true;
     if(!assemblyInertia(graph,entries,1).anchored) return 5;
+
+    // Analytic principal moments, rotated axes and inverse consistency.
+    for(auto shape:{DataModel::Shape::box,DataModel::Shape::sphere,
+                    DataModel::Shape::cylinder,DataModel::Shape::capsule}) {
+        DataModel::PartProperties part;
+        part.shape=shape;
+        part.size=shape==DataModel::Shape::sphere?V3{2,2,2}:V3{2,4,2};
+        const double m=DataModel::mass(part);
+        double axial=0, transverse=0;
+        switch(shape) {
+        case DataModel::Shape::box: axial=m*2/3; transverse=m*5/3; break;
+        case DataModel::Shape::sphere: axial=transverse=m*2/5; break;
+        case DataModel::Shape::cylinder: axial=m/2; transverse=m*19/12; break;
+        case DataModel::Shape::capsule: axial=m*0.46; transverse=m*1.21; break;
+        }
+        Tensor principal;
+        principal.addPart(part);
+        if(!close(principal.apply({1,0,0}),{transverse,0,0},m*1e-10) ||
+           !close(principal.apply({0,1,0}),{0,axial,0},m*1e-10) ||
+           !close(principal.apply({0,0,1}),{0,0,transverse},m*1e-10)) return 12;
+        part.orientation={0,0,90};
+        Tensor rotated;
+        rotated.addPart(part);
+        if(!close(rotated.apply({1,0,0}),{axial,0,0},m*1e-10) ||
+           !close(rotated.apply({0,1,0}),{0,transverse,0},m*1e-10)) return 13;
+        V3 spin{.2,-.3,.7};
+        if(!close(rotated.solve(rotated.apply(spin)),spin)) return 14;
+    }
+    if(!close(Tensor{}.solve({1,2,3}),{})) return 15;
 
     PhysicsLibrary lib;
     DataModel model(16);

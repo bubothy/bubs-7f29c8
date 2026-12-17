@@ -14,9 +14,31 @@ struct Tensor {
         xz-=w*r.x*r.z;
         yz-=w*r.y*r.z;
     }
-    void addBox(const DataModel::PartProperties& p) {
+    void addPart(const DataModel::PartProperties& p) {
+        if(p.shape==DataModel::Shape::sphere) {
+            const double moment=DataModel::mass(p)*p.size.x*p.size.x/10;
+            xx+=moment; yy+=moment; zz+=moment;
+            return;
+        }
         auto f=Frame::eulerDegrees(p.orientation);
         auto d=p.size;
+        if(p.shape==DataModel::Shape::capsule) {
+            const double r=d.x/2, h=(d.y-d.x)/2;
+            const double m=DataModel::mass(p), mc=m*(2*h)/(2*h+4*r/3), ms=m-mc;
+            const double axial=mc*r*r/2+ms*2*r*r/5;
+            const double transverse=mc*(r*r/4+h*h/3)+ms*(2*r*r/5+h*h+3*h*r/4);
+            addMoment(f.x,axial/2);
+            addMoment(f.z,axial/2);
+            addMoment(f.y,transverse-axial/2);
+            return;
+        }
+        if(p.shape==DataModel::Shape::cylinder) {
+            const double m=DataModel::mass(p);
+            addMoment(f.x,m*d.x*d.x/16);
+            addMoment(f.y,m*d.y*d.y/12);
+            addMoment(f.z,m*d.z*d.z/16);
+            return;
+        }
         double scale=DataModel::mass(p)/12;
         addMoment(f.x,scale*d.x*d.x);
         addMoment(f.y,scale*d.y*d.y);
@@ -52,7 +74,7 @@ struct AssemblyInertia {
         auto r=offset(p.position);
         double m=DataModel::mass(p);
         Tensor local;
-        local.addBox(p);
+        local.addPart(p);
         return {{m*(linear.x+spin.y*r.z-spin.z*r.y),
                  m*(linear.y+spin.z*r.x-spin.x*r.z),
                  m*(linear.z+spin.x*r.y-spin.y*r.x)},local.apply(spin)};
@@ -75,7 +97,7 @@ AssemblyInertia componentInertia(const Entries& entries,const Members& members) 
     a.center={a.center.x/a.mass,a.center.y/a.mass,a.center.z/a.mass};
     for(auto id:members) {
         auto& p=entries.at(id).last;
-        a.inertia.addBox(p);
+        a.inertia.addPart(p);
         a.inertia.addMoment(a.offset(p.position),DataModel::mass(p));
     }
     return a;

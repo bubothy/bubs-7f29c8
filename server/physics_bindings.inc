@@ -80,7 +80,34 @@ int paramsWrite(lua_State* L) {
     return 0;
 }
 
+constexpr auto materialType="rcc.PhysicalProperties";
+int materialNew(lua_State* L) {
+    if(lua_gettop(L)!=3) luaL_error(L,"expected density, friction, elasticity");
+    DataModel::PhysicalMaterial m{number(L,1),number(L,2),number(L,3)};
+    if(m.density<.01 || m.density>100000 || m.friction<0 || m.friction>2 ||
+       m.restitution<0 || m.restitution>1) luaL_error(L,"invalid physical properties");
+    pushValue(L,m,materialType);
+    return 1;
+}
+int materialIndex(lua_State* L) {
+    auto m=value<DataModel::PhysicalMaterial>(L,1,materialType);
+    auto key=checkedName(L,2);
+    if(key=="Density") lua_pushnumber(L,m.density);
+    else if(key=="Friction") lua_pushnumber(L,m.friction);
+    else if(key=="Elasticity") lua_pushnumber(L,m.restitution);
+    else luaL_error(L,"unsupported physical property");
+    return 1;
+}
 void installQueries(lua_State* L,DataModel* world) {
+    luaL_newmetatable(L,materialType);
+    lua_pushstring(L,"PhysicalProperties"); lua_setfield(L,-2,"__metatable");
+    lua_pushcfunction(L,materialIndex,"materialIndex"); lua_setfield(L,-2,"__index");
+    lua_setreadonly(L,-1,true);
+    lua_pop(L,1);
+    lua_newtable(L);
+    lua_pushcfunction(L,materialNew,"materialNew"); lua_setfield(L,-2,"new");
+    lua_setreadonly(L,-1,true);
+    lua_setglobal(L,"PhysicalProperties");
     frames::install(L);
     for(auto name:{"RaycastParams","OverlapParams"}) {
         auto type=std::string_view(name)=="OverlapParams"?overlapType:rayType;
