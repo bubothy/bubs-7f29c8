@@ -182,6 +182,24 @@ int main() {
         p:Destroy()
         return 1
     )")) return 14;
+    // Analytic box-face fixture: the local +Y plane enters at t=10-sqrt(2).
+    if(!check(*other,"rotated ray face reference",R"(
+        local V=Vector3.new
+        local part=Instance.new("Part",workspace)
+        part.Anchored=true
+        part.Size=V(4,2,6)
+        part.Position=V(30,5,2)
+        part.Orientation=V(0,0,45)
+        local origin=V(20,5,2)
+        local hit=workspace:Raycast(origin,V(10,0,0))
+        local root2=math.sqrt(2)
+        assert(hit and hit.Instance==part and math.abs(hit.Distance-(10-root2))<1e-6)
+        assert((hit.Position-V(30-root2,5,2)).Magnitude<1e-6)
+        assert((hit.Normal-V(-1/root2,1/root2,0)).Magnitude<1e-6)
+        assert(not workspace:Raycast(origin,V(8,0,0)))
+        part:Destroy()
+        return 1
+    )")) return 15;
     return check(*other,"job isolation",R"(
         assert(not game:GetService("PhysicsService"):IsCollisionGroupRegistered("Ghost"))
         return 1

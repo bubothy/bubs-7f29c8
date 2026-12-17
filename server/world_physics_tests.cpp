@@ -249,6 +249,14 @@ int main(){
            !scene.setProperty(id,"Size",V{diameter,minimumHeight,diameter}) ||
            !scene.setShape(id,S::capsule) ||
            scene.setProperty(id,"Size",V{diameter,below,diameter})) return 110;
+        if(!scene.setProperty(ws,"Gravity",0.0)) return 111;
+        {
+            rcc::WorldPhysics boundarySimulation(lib,scene);
+            if(!boundarySimulation.step()) return 112;
+            const auto hit=boundarySimulation.raycast(V{0,3,0},V{0,-6,0});
+            if(!hit || hit->instance!=id ||
+               std::abs(hit->position.y-minimumHeight/2)>0.01) return 113;
+        }
         if(!scene.setProperty(id,"Size",V{2,4,2}) || !scene.setShape(id,S::capsule) ||
            scene.setProperty(id,"Size",V{2,2,2}) || !scene.setProperty(ws,"Gravity",0.0)) return 104;
         const double mass=10471.975511966;
