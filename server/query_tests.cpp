@@ -102,20 +102,22 @@ int main() {
         ps:RegisterCollisionGroup("Temporary")
         b.CollisionGroup="Temporary"
         ps:CollisionGroupSetCollidable("Temporary","Default",false)
-        ps:RenameCollisionGroup("Temporary","Renamed")
-        assert(b.CollisionGroup=="Renamed")
+        ps:RenameCollisionGroup("Temporary","Alpha")
+        assert(b.CollisionGroup=="Alpha")
         assert(not ps:IsCollisionGroupRegistered("Temporary"))
-        assert(not ps:CollisionGroupsAreCollidable("Default","Renamed"))
+        local groups=ps:GetRegisteredCollisionGroups()
+        assert(groups[1].name=="Default" and groups[2].name=="Ghost" and groups[3].name=="Alpha")
+        assert(not ps:CollisionGroupsAreCollidable("Default","Alpha"))
         assert(not workspace:Raycast(origin,direction))
         assert(not pcall(ps.RenameCollisionGroup,ps,"Default","Other"))
         assert(not pcall(ps.UnregisterCollisionGroup,ps,"Default"))
-        ps:UnregisterCollisionGroup("Renamed")
+        ps:UnregisterCollisionGroup("Alpha")
         assert(b.CollisionGroup=="Default")
         assert(workspace:Raycast(origin,direction).Instance==b)
         ps:RegisterCollisionGroup("Reused")
         assert(ps:CollisionGroupsAreCollidable("Reused","Default"))
         assert(#ps:GetRegisteredCollisionGroups()==3)
-        assert(not pcall(ps.UnregisterCollisionGroup,ps,"Renamed"))
+        assert(not pcall(ps.UnregisterCollisionGroup,ps,"Alpha"))
         return 1
     )")) return 8;
     // Keep each execution within the normal production interrupt budget.
@@ -134,8 +136,10 @@ int main() {
         ps:CollisionGroupSetCollidable("Capacity15","Ghost",false)
         ps:UnregisterCollisionGroup("Capacity15")
         assert(#ps:GetRegisteredCollisionGroups()==31)
+        assert(ps:GetRegisteredCollisionGroups()[18].name=="Capacity16")
         ps:RegisterCollisionGroup("Replacement")
         assert(#ps:GetRegisteredCollisionGroups()==32)
+        assert(ps:GetRegisteredCollisionGroups()[18].name=="Replacement")
         assert(ps:CollisionGroupsAreCollidable("Replacement","Ghost"))
         assert(not ps:CollisionGroupsAreCollidable("Ghost","Reused"))
         return 1

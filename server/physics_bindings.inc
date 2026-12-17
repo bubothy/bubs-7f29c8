@@ -241,9 +241,13 @@ int registeredGroup(lua_State* L,InstanceHandle* h) {
 int listGroups(lua_State* L,InstanceHandle* h) {
     lua_newtable(L);
     int index=1;
-    for(auto& [name,id]:h->world->collisionGroups()) {
+    // Keep existing ID order while emitting a dense Lua array.
+    const std::string* byId[32]{};
+    for(const auto& [name,id]:h->world->collisionGroups()) byId[id]=&name;
+    for(const auto* name:byId) {
+        if(!name) continue;
         lua_newtable(L);
-        lua_pushstring(L,name.c_str()); lua_setfield(L,-2,"name");
+        lua_pushstring(L,name->c_str()); lua_setfield(L,-2,"name");
         lua_rawseti(L,-2,index++);
     }
     return 1;
