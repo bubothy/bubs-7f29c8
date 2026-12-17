@@ -20,3 +20,6 @@ Run 49937766219: both variants compiled; ON 73.967s, OFF 92.971s. Both failed si
 
 ### Successful paired benchmark: 49965797366
 Commit 091bd70: standard Windows/Linux CI 49965797367 and both experimental jobs passed, including packaging and smoke checks. Each experimental variant passed 65 tests twice. ON first build 57.875s, warm 51.833s; OFF first build timing malformed (approximately 120s), warm 28.297s (45.4% less than ON warm). Warm hits ON 103/238 total requests, OFF 236/237; zero cache misses in both. This is one successful pair, not a production acceptance decision. Initial caches were not controlled cold caches. Use numeric seconds TIMEFORMAT to avoid minute-format corruption and record cache counters immediately before and after reset. Require at least three successful independent paired runs before adoption; compare medians and ranges, retain all gates. Compiled dependency caching remains deferred pending provenance and ABI design.
+
+### Second successful paired benchmark: 49966477856
+Both Windows variants completed initial and warm tests (65/65 each), packaging and smoke checks. Warm cache hits OFF 236/237 and ON 103/238 total requests, zero misses in both. Standard CI 49966477866 passed. Third paired run required; do not treat cache coverage as elapsed-time improvement. Preserve production workflow until review.
