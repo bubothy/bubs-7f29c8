@@ -58,6 +58,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             args+=("-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_C_COMPILER=cl.exe")
           fi
+          TIMEFORMAT='%R'
           time cmake -S . -B build -G Ninja -DCMAKE_DISABLE_PRECOMPILE_HEADERS=${{ matrix.pch == 'OFF' && 'ON' || 'OFF' }} -DCMAKE_BUILD_TYPE=Release -DGENERATE_DEBUG_SYMBOLS=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" "${args[@]}" 2>&1 | tee ci-diagnostics/configure.txt
       - name: Build Release targets
         shell: bash
@@ -65,11 +66,13 @@ jobs:
           SCCACHE_GHA_ENABLED: "true"
         run: |
           set -euo pipefail
+          TIMEFORMAT='%R'
           time cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/build.txt
       - name: Run all CTest cases
         shell: bash
         run: |
           set -euo pipefail
+          TIMEFORMAT='%R'
           time ctest --test-dir build -C Release --parallel 8 --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
       - name: Record first build cache statistics
         shell: bash
@@ -81,7 +84,10 @@ jobs:
         run: |
           set -euo pipefail
           cmake --build build --target clean
+          sccache --show-stats > ci-diagnostics/pre-reset-cache.txt
           sccache --zero-stats
+          sccache --show-stats > ci-diagnostics/post-reset-cache.txt
+          TIMEFORMAT='%R'
           time cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/warm-build.txt
           ctest --test-dir build -C Release --parallel 8 --output-on-failure 2>&1 | tee ci-diagnostics/warm-tests.txt
       - name: Report compiler cache statistics
