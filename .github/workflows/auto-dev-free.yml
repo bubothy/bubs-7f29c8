@@ -19,17 +19,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
-          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
-          gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" > jobs.json
+          [[ "$ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT" > run.json
+          gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" > jobs.json
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, re
+          import json, re, os
           run = json.load(open("run.json"))
           pages = json.load(open("jobs.json"))
+          event = json.load(open(os.environ["GITHUB_EVENT_PATH"]))["workflow_run"]
+          for key in ("id", "run_attempt", "head_sha", "workflow_id", "status", "conclusion"):
+              if run[key] != event[key]:
+                  raise ValueError("CI event identity mismatch: " + key)
+          if run["status"] != "completed" or run["repository"]["full_name"] != os.environ["REPO"]:
+              raise ValueError("Unexpected CI run")
           sha = run["head_sha"]
           assert re.fullmatch(r"[0-9a-f]{40}", sha)
           print("## CI checkpoint (not release approval)")
