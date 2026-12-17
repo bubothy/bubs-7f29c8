@@ -38,7 +38,6 @@ jobs:
         shell: bash
         env:
           SCCACHE_GHA_ENABLED: "true"
-          MSYS2_ARG_CONV_EXCL: "-DCMAKE_CXX_FLAGS="
         run: |
           set -euo pipefail
           mkdir -p ci-diagnostics
@@ -57,7 +56,7 @@ jobs:
             fi
           done
           if [ "$RUNNER_OS" = "Windows" ]; then
-            args+=("-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_C_COMPILER=cl.exe" "-DCMAKE_CXX_FLAGS=/FS")
+            args+=("-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_C_COMPILER=cl.exe")
           fi
           time cmake -S . -B build -G Ninja -DCMAKE_DISABLE_PRECOMPILE_HEADERS=${{ matrix.pch == 'OFF' && 'ON' || 'OFF' }} -DCMAKE_BUILD_TYPE=Release -DGENERATE_DEBUG_SYMBOLS=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" "${args[@]}" 2>&1 | tee ci-diagnostics/configure.txt
       - name: Build Release targets
