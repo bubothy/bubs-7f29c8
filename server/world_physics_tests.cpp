@@ -1,3 +1,4 @@
+#include <cmath>
 #include <limits>
 #include "engine_clock.h"
 #include "world_physics.h"
@@ -241,6 +242,13 @@ int main(){
         auto ws=*scene.getService("Workspace");
         auto id=*scene.create(rcc::DataModel::Kind::part,"Capsule",ws);
         using S=rcc::DataModel::Shape;
+        constexpr double diameter=4.0, minimumHeight=4.1;
+        const double below=std::nextafter(minimumHeight,diameter);
+        if(!scene.setProperty(id,"Size",V{diameter,below,diameter}) ||
+           scene.setShape(id,S::capsule) ||
+           !scene.setProperty(id,"Size",V{diameter,minimumHeight,diameter}) ||
+           !scene.setShape(id,S::capsule) ||
+           scene.setProperty(id,"Size",V{diameter,below,diameter})) return 110;
         if(!scene.setProperty(id,"Size",V{2,4,2}) || !scene.setShape(id,S::capsule) ||
            scene.setProperty(id,"Size",V{2,2,2}) || !scene.setProperty(ws,"Gravity",0.0)) return 104;
         const double mass=10471.975511966;

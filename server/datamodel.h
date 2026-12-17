@@ -256,7 +256,8 @@ public:
             v.y>=0.1 && v.y<=20000 && v.x==v.z;
     }
     static bool capsuleSize(Vector3 v) {
-        return cylinderSize(v) && v.y-v.x>=0.1;
+        // Compare total height so rounding in subtraction does not reject the boundary.
+        return cylinderSize(v) && v.y>=v.x+0.1;
     }
     bool setShape(Id id,Shape shape) {
         auto it=nodes_.find(id);
