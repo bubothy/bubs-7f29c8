@@ -1,0 +1,131 @@
+name: CI-OPT-001 PCH benchmark
+on:
+  pull_request:
+    branches: [mb-001-physical-properties]
+  workflow_dispatch:
+concurrency:
+  group: ci-opt-pch-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        pch: ['ON', 'OFF']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure compiler cache
+        uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Cache pinned Luau source
+        uses: actions/cache@v4
+        with:
+          path: .ci-deps/luau-src
+          key: luau-source-${{ runner.os }}-${{ hashFiles('cmake/LuauRevision.cmake') }}
+      - name: Cache pinned Jolt source
+        uses: actions/cache@v4
+        with:
+          path: .ci-deps/jolt-src
+          key: jolt-source-${{ runner.os }}-${{ hashFiles('cmake/JoltRevision.cmake') }}
+      - name: Configure CMake with verified dependency sources
+        shell: bash
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        run: |
+          set -euo pipefail
+          mkdir -p ci-diagnostics
+          args=()
+          for dep in Luau Jolt; do
+            upper=${dep^^}
+            path=".ci-deps/${dep,,}-src"
+            revision=$(awk -v key="set(RCC_${upper}_REVISION" '$1==key {sub(/\)$/, "", $2); print $2}' "cmake/${dep}Revision.cmake")
+            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+            if [ -d "$path/.git" ] && [ "$(git -C "$path" rev-parse HEAD)" = "$revision" ] && [ -z "$(git -C "$path" status --porcelain --untracked-files=all)" ]; then
+              echo "Using cached $dep at $revision"
+              args+=("-DFETCHCONTENT_SOURCE_DIR_${upper}=$PWD/$path")
+            else
+              echo "Resolving pinned $dep with FetchContent"
+              rm -rf "$path"
+            fi
+          done
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            args+=("-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_C_COMPILER=cl.exe")
+          fi
+          TIMEFORMAT='%R'
+          time cmake -S . -B build -G Ninja -DCMAKE_DISABLE_PRECOMPILE_HEADERS=${{ matrix.pch == 'OFF' && 'ON' || 'OFF' }} -DCMAKE_BUILD_TYPE=Release -DGENERATE_DEBUG_SYMBOLS=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DFETCHCONTENT_BASE_DIR="$PWD/.ci-deps" "${args[@]}" 2>&1 | tee ci-diagnostics/configure.txt
+      - name: Build Release targets
+        shell: bash
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        run: |
+          set -euo pipefail
+          TIMEFORMAT='%R'
+          time cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/build.txt
+      - name: Run all CTest cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          TIMEFORMAT='%R'
+          time ctest --test-dir build -C Release --parallel 8 --output-on-failure 2>&1 | tee ci-diagnostics/tests.txt
+      - name: Record first build cache statistics
+        shell: bash
+        run: sccache --show-stats | tee ci-diagnostics/first-cache.txt
+      - name: Repeat fresh build with warmed compiler cache
+        shell: bash
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        run: |
+          set -euo pipefail
+          cmake --build build --target clean
+          sccache --show-stats > ci-diagnostics/pre-reset-cache.txt
+          sccache --zero-stats
+          sccache --show-stats > ci-diagnostics/post-reset-cache.txt
+          TIMEFORMAT='%R'
+          time cmake --build build --config Release --parallel 2>&1 | tee ci-diagnostics/warm-build.txt
+          ctest --test-dir build -C Release --parallel 8 --output-on-failure 2>&1 | tee ci-diagnostics/warm-tests.txt
+      - name: Report compiler cache statistics
+        if: always()
+        shell: bash
+        run: sccache --show-stats | tee ci-diagnostics/final-cache.txt
+      - name: Upload benchmark diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ matrix.os }}-${{ matrix.pch }}
+          path: ci-diagnostics/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Package tested executable
+        shell: bash
+        run: |
+          cmake --install build --config Release --prefix stage
+          mkdir -p dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            archive="rccservice-windows-x64.zip"
+            cmake -E tar cf "dist/$archive" --format=zip stage
+          else
+            archive="rccservice-linux-x64.tar.gz"
+            cmake -E tar czf "dist/$archive" --format=gnutar stage
+          fi
+          (cd dist && cmake -E sha256sum "$archive" > "$archive.sha256")
+          cmake -E tar tf "dist/$archive"
+          mkdir -p verify
+          (cd verify && cmake -E tar xf "../dist/$archive")
+          exe="verify/stage/bin/rccservice"
+          if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
+          "$exe" --version
+          "$exe" --self-test
+          "$exe" --check-config --memory-mib 2 --interrupt-budget 10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rccservice-${{ matrix.os }}-${{ matrix.pch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
