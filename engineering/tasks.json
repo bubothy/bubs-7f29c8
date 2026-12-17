@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "CI-OPT-001",
+      "state": "in_progress",
+      "dependsOn": [],
+      "next": "Evaluate PCH benchmark and verify dependency cache design"
+    },
+    {
+      "id": "MB-001",
+      "state": "in_progress",
+      "dependsOn": [],
+      "next": "Continue approved Phase 5 acceptance tasks"
+    },
+    {
+      "id": "AUTO-DEV-001",
+      "state": "in_progress",
+      "dependsOn": [],
+      "next": "Review and verify deterministic automation before activation"
+    }
+  ]
+}
